@@ -9,6 +9,9 @@ type ProfileScreenProps = {
   onOpenJobs: () => void;
   onOpenMyJobs: () => void;
   onSignOut: () => void;
+  onChangePhone: () => void;
+  onEditSkills: () => void;
+  onOpenNotifications: () => void;
 };
 
 type ProfileAction = 'edit' | 'privacy' | 'terms' | null;
@@ -19,6 +22,9 @@ export function ProfileScreen({
   onOpenJobs,
   onOpenMyJobs,
   onSignOut,
+  onChangePhone,
+  onEditSkills,
+  onOpenNotifications,
 }: ProfileScreenProps) {
   const [activeAction, setActiveAction] = useState<ProfileAction>(null);
   const isWorker = role === 'trabalhador';
@@ -60,11 +66,33 @@ export function ProfileScreen({
               description="Atualize os seus dados de perfil"
               onPress={() => setActiveAction('edit')}
             />
+            {isWorker && (
+              <>
+                <View style={styles.divider} />
+                <SettingsAction
+                  label="Alterar habilidades"
+                  description="Atualize os serviços que oferece"
+                  onPress={onEditSkills}
+                />
+              </>
+            )}
             <View style={styles.divider} />
             <SettingsAction
               label="Privacidade e segurança"
               description="Consulte as opções da sua conta"
               onPress={() => setActiveAction('privacy')}
+            />
+            <View style={styles.divider} />
+            <SettingsAction
+              label="Notificações"
+              description="Acompanhe novidades sobre seus serviços"
+              onPress={onOpenNotifications}
+            />
+            <View style={styles.divider} />
+            <SettingsAction
+              label="Alterar telefone"
+              description="Atualize o número associado à sua conta"
+              onPress={onChangePhone}
             />
             <View style={styles.divider} />
             <SettingsAction
