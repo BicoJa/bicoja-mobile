@@ -2,6 +2,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { Alert, StyleSheet } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Job } from './src/types';
 import {
   ChangePhoneScreen,
@@ -13,7 +14,7 @@ import { EditSkillsScreen } from './src/screens/EditSkillsScreen';
 import { ForgotPasswordScreen } from './src/screens/ForgotPasswordScreen';
 import { JobDetailsScreen } from './src/screens/JobDetailsScreen';
 import { JobsScreen } from './src/screens/JobsScreen';
-import { LoginScreen } from './src/screens/LoginScreen';
+import { LoginScreen, type LoginCredentials } from './src/screens/LoginScreen';
 import { MyJobsScreen } from './src/screens/MyJobsScreen';
 import { NotificationsScreen } from './src/screens/NotificationsScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
@@ -38,6 +39,18 @@ type Screen =
   | 'notifications'
   | 'createJob';
 
+type FlexibleCreateJobValues = CreateJobValues & {
+  habilidade?: string;
+  skill?: string;
+  servico?: string;
+  titulo?: string;
+  title?: string;
+  descricao?: string;
+  description?: string;
+  endereco?: Record<string, unknown>;
+  address?: Record<string, unknown>;
+};
+
 export default function App() {
   const [screen, setScreen] = useState<Screen>('login');
   const [role, setRole] = useState<UserRole>('trabalhador');
@@ -47,36 +60,150 @@ export default function App() {
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [detailsOrigin, setDetailsOrigin] = useState<'jobs' | 'myJobs'>('jobs');
 
-  const handleLogin = async (credentials: { email: string; password: string }) => {
-    try {
-      const apiUrl = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8080';
-      console.log('A enviar requisição de login para:', `${apiUrl}/api/auth/login`);
+  const getApiBaseUrl = () => {
+    const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
+    if (!apiUrl) {
+      throw new Error('Configure EXPO_PUBLIC_API_URL no arquivo .env');
+    }
+    return apiUrl.replace(/\/+$/, '');
+  };
 
-      const response = await fetch(`${apiUrl}/api/auth/login`, {
+  const handleLogin = async (credentials: LoginCredentials) => {
+    try {
+      const baseUrl = getApiBaseUrl();
+      const cpfLimpo = credentials.email.replace(/\D/g, '');
+
+      const response = await fetch(`${baseUrl}/usuario/login`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(credentials),
+        body: JSON.stringify({
+          cpf: cpfLimpo,
+          senha: credentials.password,
+        }),
       });
 
-      if (response.ok) {
-        const data = await response.json();
-        console.log('Login com sucesso:', data);
-        setScreen('roleSelection');
-      } else {
+      if (!response.ok) {
         Alert.alert('Erro', 'Credenciais inválidas.');
+        return;
       }
+
+      const data = await response.json();
+
+      if (data?.token) {
+        await AsyncStorage.setItem('token', data.token);
+      }
+      if (data?.usuario?.nome) {
+        setUserName(data.usuario.nome);
+      }
+
+      setScreen('roleSelection');
     } catch (error) {
       console.error('Erro de rede ao tentar fazer login:', error);
       Alert.alert('Erro de Rede', 'Não foi possível ligar ao servidor backend.');
     }
   };
 
-  const handleRegister = ({ fullName }: RegisterFormValues) => {
-    setUserName(fullName);
-    setRole('trabalhador');
-    setScreen('registration');
+  const handleRegister = async ({ fullName, cpf, phone, password }: RegisterFormValues) => {
+    try {
+      const baseUrl = getApiBaseUrl();
+      const cpfLimpo = cpf.replace(/\D/g, '');
+      const telefoneLimpo = phone.replace(/\D/g, '');
+
+      const response = await fetch(`${baseUrl}/usuario/cadastro`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          nome: fullName,
+          telefone: telefoneLimpo,
+          cpf: cpfLimpo,
+          senha: password,
+        }),
+      });
+
+      if (!response.ok) {
+        const erroTexto = await response.text();
+        Alert.alert('Erro no cadastro', erroTexto || 'Não foi possível concluir o cadastro.');
+        return;
+      }
+
+      // Faz login automático após cadastrar para obter e guardar o token JWT
+      const loginResponse = await fetch(`${baseUrl}/usuario/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          cpf: cpfLimpo,
+          senha: password,
+        }),
+      });
+
+      if (loginResponse.ok) {
+        const loginData = await loginResponse.json();
+        if (loginData?.token) {
+          await AsyncStorage.setItem('token', loginData.token);
+        }
+      }
+
+      setUserName(fullName);
+      setRole('trabalhador');
+      setScreen('registration');
+    } catch (error) {
+      console.error('Erro de rede ao tentar cadastrar:', error);
+      Alert.alert('Erro de Rede', 'Não foi possível ligar ao servidor backend.');
+    }
+  };
+
+  const handlePublishJob = async (values: CreateJobValues) => {
+    try {
+      const baseUrl = getApiBaseUrl();
+      const token = await AsyncStorage.getItem('token');
+
+      if (!token) {
+        Alert.alert('Sessão expirada', 'Faça login novamente para publicar uma vaga.');
+        setScreen('login');
+        return;
+      }
+
+      const data = values as FlexibleCreateJobValues;
+      const habilidade = String(data.habilidade ?? data.skill ?? data.servico ?? '').trim();
+      const titulo = String(data.titulo ?? data.title ?? '').trim();
+      const descricao = String(data.descricao ?? data.description ?? '').trim();
+      const endereco = data.endereco ?? data.address ?? {};
+
+      const response = await fetch(`${baseUrl}/vaga`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          habilidade,
+          titulo,
+          descricao,
+          endereco,
+        }),
+      });
+
+      if (!response.ok) {
+        const erroTexto = await response.text();
+        Alert.alert(
+          'Erro ao publicar',
+          erroTexto || `Falha ao publicar a vaga (HTTP ${response.status}).`,
+        );
+        return;
+      }
+
+      setScreen('jobs');
+      Alert.alert('Sucesso', 'Vaga publicada com sucesso!');
+    } catch (error) {
+      console.error('Erro ao publicar vaga:', error);
+      Alert.alert('Erro de Rede', 'Não foi possível conectar ao servidor para publicar a vaga.');
+    }
   };
 
   const handleSelectJob = (job: Job, origin: 'jobs' | 'myJobs') => {
@@ -219,13 +346,7 @@ export default function App() {
         )}
         {screen === 'createJob' && (
           <CreateJobScreen
-            onPublish={(_values: CreateJobValues) => {
-              setScreen('jobs');
-              Alert.alert(
-                'Publicação indisponível',
-                'Os dados foram validados, mas a publicação ainda não está conectada a um serviço de vagas.',
-              );
-            }}
+            onPublish={handlePublishJob}
             onCancel={() => setScreen('jobs')}
           />
         )}

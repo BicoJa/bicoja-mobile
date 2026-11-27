@@ -1,3 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
 // ============================================
 // CONFIGURAÇÃO DA API
 // ============================================
@@ -80,6 +82,9 @@ async function requestJson<T>(
     throw new Error('Configure EXPO_PUBLIC_API_URL no arquivo .env');
   }
 
+  // Recupera o token guardado no login para autenticar as requisições
+  const token = await AsyncStorage.getItem('token');
+
   const response = await fetch(
     `${API_URL.replace(/\/+$/, '')}${path}`,
     {
@@ -89,6 +94,8 @@ async function requestJson<T>(
         ...(init?.body
           ? { 'Content-Type': 'application/json' }
           : {}),
+        // Adiciona o token Bearer automaticamente se ele existir
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...init?.headers,
       },
     }
@@ -123,8 +130,14 @@ async function requestJson<T>(
 // VAGAS
 // ============================================
 
-export function getJobsFromApi(): Promise<unknown> {
-  return requestJson<unknown>('/vaga');
+export function getJobsFromApi(
+  perfil: 'PROFISSIONAL' | 'CONTRATANTE' = 'PROFISSIONAL',
+  status: StatusVaga = 'ABERTA'
+): Promise<any[]> {
+  if (perfil === 'CONTRATANTE') {
+    return buscarVagasPorContratante(status);
+  }
+  return buscarVagasPorProfissional();
 }
 
 // Criar vaga
@@ -138,28 +151,22 @@ export function criarVaga(
 }
 
 
-// Buscar vagas por profissional
-export function buscarVagasPorProfissional(
-  idUsuario: number
-): Promise<any[]> {
-  return requestJson<any[]>(
-    `/vaga/profissional/${idUsuario}`
-  );
+// Buscar vagas por profissional (usa o idUsuario do token JWT)
+export function buscarVagasPorProfissional(): Promise<any[]> {
+  return requestJson<any[]>('/vaga/profissional');
 }
 
 
-// Buscar vagas por contratante
+// Buscar vagas por contratante (usa o idUsuario do token JWT)
 export function buscarVagasPorContratante(
-  idUsuario: number,
-  status: StatusVaga
+  status: StatusVaga = 'ABERTA'
 ): Promise<any[]> {
-
   const params = new URLSearchParams({
     status,
   });
 
   return requestJson<any[]>(
-    `/vaga/contratante/${idUsuario}?${params.toString()}`
+    `/vaga/contratante?${params.toString()}`
   );
 }
 
