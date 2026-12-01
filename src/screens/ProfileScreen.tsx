@@ -1,33 +1,71 @@
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+
 import { BottomNavigation } from '../components/BottomNavigation';
 import { PrimaryButton } from '../components/PrimaryButton';
 
+type UserRole = 'trabalhador' | 'contratante';
+
 type ProfileScreenProps = {
-  role: 'trabalhador' | 'contratante';
+  role: UserRole;
   profession: string;
+  userName: string;
+  userPhone: string;
+  avaliacao: number | null;
+  onChangeRole: () => void;
   onOpenJobs: () => void;
   onOpenMyJobs: () => void;
   onSignOut: () => void;
   onChangePhone: () => void;
+  onChangePassword: () => void;
   onEditSkills: () => void;
   onOpenNotifications: () => void;
 };
 
-type ProfileAction = 'edit' | 'privacy' | 'terms' | null;
+type ProfileAction = 'privacy' | 'terms' | null;
 
 export function ProfileScreen({
   role,
   profession,
+  userName,
+  userPhone,
+  avaliacao,
+  onChangeRole,
   onOpenJobs,
   onOpenMyJobs,
   onSignOut,
   onChangePhone,
+  onChangePassword,
   onEditSkills,
   onOpenNotifications,
 }: ProfileScreenProps) {
   const [activeAction, setActiveAction] = useState<ProfileAction>(null);
+
   const isWorker = role === 'trabalhador';
+
+  const initials = userName
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join('');
+
+  const hasRating = avaliacao !== null && Number.isFinite(avaliacao);
+
+  const formattedRating = hasRating
+    ? avaliacao.toFixed(1).replace('.', ',')
+    : null;
+
+  const filledStars = hasRating
+    ? Math.round(avaliacao)
+    : 0;
 
   return (
     <View style={styles.screen}>
@@ -36,39 +74,83 @@ export function ProfileScreen({
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.eyebrow}>BICO JÁ · JOÃO PESSOA / PB</Text>
-        <Text accessibilityRole="header" style={styles.pageTitle}>Perfil profissional</Text>
+
+        <Text accessibilityRole="header" style={styles.pageTitle}>
+          {isWorker ? 'Perfil profissional' : 'Perfil contratante'}
+        </Text>
 
         <View style={styles.profileCard}>
-          <View accessibilityLabel="Avatar demonstrativo do prestador" style={styles.avatar}>
-            <Text style={styles.avatarText}>{isWorker ? 'PS' : 'CL'}</Text>
+          <View
+            accessibilityLabel="Foto de perfil"
+            style={styles.avatar}
+          >
+            <Text style={styles.avatarText}>
+              {initials || 'BJ'}
+            </Text>
           </View>
+
           <Text style={styles.name}>
-            {isWorker ? profession : 'Cliente Bico Já'}
+            {userName || 'Usuário Bico Já'}
           </Text>
-          <View style={styles.ratingRow}>
-            <Text accessibilityLabel="Ainda sem avaliações" style={styles.stars}>☆☆☆☆☆</Text>
-            <Text style={styles.ratingText}>Sem avaliações</Text>
-          </View>
+
+          {isWorker && profession ? (
+            <Text style={styles.profession}>
+              {profession}
+            </Text>
+          ) : null}
+
+          {isWorker && (
+            <View style={styles.ratingRow}>
+              <Text
+                accessibilityLabel={
+                  hasRating
+                    ? `Avaliação de ${formattedRating} de 5`
+                    : 'Ainda sem avaliações'
+                }
+                style={styles.stars}
+              >
+                {Array.from({ length: 5 }, (_, index) =>
+                  index < filledStars ? '★' : '☆',
+                ).join('')}
+              </Text>
+
+              <Text style={styles.ratingText}>
+                {hasRating
+                  ? `${formattedRating} / 5`
+                  : 'Sem avaliações'}
+              </Text>
+            </View>
+          )}
         </View>
 
         <ProfileSection title="Dados da conta">
           <View style={styles.infoCard}>
-            <ProfileInfo label="Senha" value="••••••••" />
+            <ProfileInfo
+              label="Nome"
+              value={userName || 'Não informado'}
+            />
+
             <View style={styles.divider} />
-            <ProfileInfo label="Telefone" value="Não informado" />
+
+            <ProfileInfo
+              label="Telefone"
+              value={userPhone || 'Não informado'}
+            />
           </View>
         </ProfileSection>
 
         <ProfileSection title="Definições da conta">
           <View style={styles.settingsCard}>
             <SettingsAction
-              label="Editar perfil"
-              description="Atualize os seus dados de perfil"
-              onPress={() => setActiveAction('edit')}
+              label="Alterar senha"
+              description="Atualize a senha de acesso à sua conta"
+              onPress={onChangePassword}
             />
+
             {isWorker && (
               <>
                 <View style={styles.divider} />
+
                 <SettingsAction
                   label="Alterar habilidades"
                   description="Atualize os serviços que oferece"
@@ -76,25 +158,41 @@ export function ProfileScreen({
                 />
               </>
             )}
+
             <View style={styles.divider} />
+
+            <SettingsAction
+              label={isWorker ? 'Quero contratar' : 'Quero trabalhar'}
+              description="Alternar entre os modos de utilização"
+              onPress={onChangeRole}
+            />
+
+            <View style={styles.divider} />
+
             <SettingsAction
               label="Privacidade e segurança"
               description="Consulte as opções da sua conta"
               onPress={() => setActiveAction('privacy')}
             />
+
             <View style={styles.divider} />
+
             <SettingsAction
               label="Notificações"
               description="Acompanhe novidades sobre seus serviços"
               onPress={onOpenNotifications}
             />
+
             <View style={styles.divider} />
+
             <SettingsAction
               label="Alterar telefone"
               description="Atualize o número associado à sua conta"
               onPress={onChangePhone}
             />
+
             <View style={styles.divider} />
+
             <SettingsAction
               label="Termos de serviço"
               description="Leia as regras de utilização do Bico Já"
@@ -104,7 +202,11 @@ export function ProfileScreen({
         </ProfileSection>
 
         <View style={styles.signOutAction}>
-          <PrimaryButton title="Terminar sessão" variant="quiet" onPress={onSignOut} />
+          <PrimaryButton
+            title="Terminar sessão"
+            variant="quiet"
+            onPress={onSignOut}
+          />
         </View>
       </ScrollView>
 
@@ -157,17 +259,28 @@ type SettingsActionProps = {
   onPress: () => void;
 };
 
-function SettingsAction({ label, description, onPress }: SettingsActionProps) {
+function SettingsAction({
+  label,
+  description,
+  onPress,
+}: SettingsActionProps) {
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={({ pressed }) => [styles.settingsAction, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.settingsAction,
+        pressed && styles.pressed,
+      ]}
     >
       <View style={styles.settingsCopy}>
         <Text style={styles.settingsLabel}>{label}</Text>
-        <Text style={styles.settingsDescription}>{description}</Text>
+
+        <Text style={styles.settingsDescription}>
+          {description}
+        </Text>
       </View>
+
       <Text style={styles.chevron}>›</Text>
     </Pressable>
   );
@@ -178,24 +291,24 @@ type ProfileActionModalProps = {
   onClose: () => void;
 };
 
-function ProfileActionModal({ action, onClose }: ProfileActionModalProps) {
+function ProfileActionModal({
+  action,
+  onClose,
+}: ProfileActionModalProps) {
   if (!action) {
     return null;
   }
 
   const modalContent = {
-    edit: {
-      title: 'Editar perfil',
-      message: 'A edição dos dados estará disponível quando a conta estiver conectada.',
-    },
     privacy: {
       title: 'Privacidade e segurança',
-      message: 'As definições de privacidade estarão disponíveis quando a conta estiver conectada.',
+      message:
+        'As definições de privacidade e segurança ainda não estão disponíveis.',
     },
     terms: {
       title: 'Termos de serviço',
       message:
-        'O Bico Já conecta profissionais e clientes. O orçamento do serviço é definido após visita técnica e avaliação no local.',
+        'O Bico Já conecta profissionais e contratantes para facilitar a contratação de serviços.',
     },
   }[action];
 
@@ -208,10 +321,26 @@ function ProfileActionModal({ action, onClose }: ProfileActionModalProps) {
       visible
     >
       <View style={styles.modalOverlay}>
-        <View accessibilityRole="alert" style={styles.modalCard}>
-          <Text accessibilityRole="header" style={styles.modalTitle}>{modalContent.title}</Text>
-          <Text style={styles.modalMessage}>{modalContent.message}</Text>
-          <PrimaryButton title="Fechar" variant="secondary" onPress={onClose} />
+        <View
+          accessibilityRole="alert"
+          style={styles.modalCard}
+        >
+          <Text
+            accessibilityRole="header"
+            style={styles.modalTitle}
+          >
+            {modalContent.title}
+          </Text>
+
+          <Text style={styles.modalMessage}>
+            {modalContent.message}
+          </Text>
+
+          <PrimaryButton
+            title="Fechar"
+            variant="secondary"
+            onPress={onClose}
+          />
         </View>
       </View>
     </Modal>
@@ -273,6 +402,12 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     marginTop: 12,
     textAlign: 'center',
+  },
+  profession: {
+    color: '#777777',
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 4,
   },
   ratingRow: {
     flexDirection: 'row',

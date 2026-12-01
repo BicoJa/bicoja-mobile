@@ -9,11 +9,12 @@ import {
   TextInput,
   View,
 } from 'react-native';
+
 import { BrandWordmark } from '../components/BrandWordmark';
 import { PrimaryButton } from '../components/PrimaryButton';
 
 export type LoginCredentials = {
-  email: string;
+  cpf: string;
   password: string;
 };
 
@@ -28,10 +29,22 @@ export function LoginScreen({
   onForgotPassword,
   onRegister,
 }: LoginScreenProps) {
-  const [email, setEmail] = useState('');
+  const [cpf, setCpf] = useState('');
   const [password, setPassword] = useState('');
 
-  const isSubmitDisabled = !email.trim() || !password.trim();
+  const isSubmitDisabled =
+    cpf.replace(/\D/g, '').length !== 11 || !password.trim();
+
+  const handleCpfChange = (value: string) => {
+    const digits = value.replace(/\D/g, '').slice(0, 11);
+
+    const formattedCpf = digits
+      .replace(/^(\d{3})(\d)/, '$1.$2')
+      .replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
+      .replace(/\.(\d{3})(\d)/, '.$1-$2');
+
+    setCpf(formattedCpf);
+  };
 
   const handleSubmit = () => {
     if (isSubmitDisabled) {
@@ -39,19 +52,9 @@ export function LoginScreen({
     }
 
     onContinue({
-      email: email.trim(),
+      cpf: cpf.replace(/\D/g, ''),
       password,
     });
-  };
-
-  const handleCpfChange = (value: string) => {
-    const digits = value.replace(/\D/g, '').slice(0, 11);
-    const formattedCpf = digits
-      .replace(/^(\d{3})(\d)/, '$1.$2')
-      .replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
-      .replace(/\.(\d{3})(\d)/, '.$1-$2');
-
-    setEmail(formattedCpf);
   };
 
   return (
@@ -77,6 +80,7 @@ export function LoginScreen({
           <View style={styles.card}>
             <View style={styles.fieldGroup}>
               <Text style={styles.label}>CPF</Text>
+
               <TextInput
                 accessibilityLabel="CPF"
                 autoCapitalize="none"
@@ -87,12 +91,13 @@ export function LoginScreen({
                 placeholder="000.000.000-00"
                 placeholderTextColor="#8A8A8A"
                 style={styles.input}
-                value={email}
+                value={cpf}
               />
             </View>
 
             <View style={styles.fieldGroup}>
               <Text style={styles.label}>Senha</Text>
+
               <TextInput
                 accessibilityLabel="Senha"
                 autoCapitalize="none"
@@ -110,7 +115,10 @@ export function LoginScreen({
               accessibilityRole="button"
               accessibilityLabel="Esqueceu a senha?"
               onPress={onForgotPassword}
-              style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                styles.linkButton,
+                pressed && styles.pressed,
+              ]}
             >
               <Text style={styles.linkText}>Esqueceu a senha?</Text>
             </Pressable>
@@ -132,9 +140,14 @@ export function LoginScreen({
               accessibilityRole="button"
               accessibilityLabel="Criar conta"
               onPress={onRegister}
-              style={({ pressed }) => [styles.registerButton, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                styles.registerButton,
+                pressed && styles.pressed,
+              ]}
             >
-              <Text style={styles.registerText}>Ainda não tem conta? Registe-se</Text>
+              <Text style={styles.registerText}>
+                Ainda não tem conta? Registe-se
+              </Text>
             </Pressable>
           </View>
         </ScrollView>

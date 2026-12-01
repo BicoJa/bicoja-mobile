@@ -9,11 +9,11 @@ import {
   TextInput,
   View,
 } from 'react-native';
+
 import { BrandWordmark } from '../components/BrandWordmark';
 import { PrimaryButton } from '../components/PrimaryButton';
 
 export type ChangePhoneValues = {
-  currentPassword: string;
   newPhone: string;
 };
 
@@ -22,32 +22,65 @@ type ChangePhoneScreenProps = {
   onCancel: () => void;
 };
 
-type ChangePhoneField = 'currentPassword' | 'newPhone' | 'confirmPhone';
+type ChangePhoneField = 'newPhone' | 'confirmPhone';
+
 type FormErrors = Partial<Record<ChangePhoneField, string>>;
 
-export function ChangePhoneScreen({ onSave, onCancel }: ChangePhoneScreenProps) {
-  const [currentPassword, setCurrentPassword] = useState('');
+// =====================================================
+// FORMATAÇÃO DO TELEFONE
+// =====================================================
+
+const formatPhone = (value: string) => {
+  const digits = value.replace(/\D/g, '').slice(0, 11);
+
+  if (digits.length === 0) {
+    return '';
+  }
+
+  if (digits.length <= 2) {
+    return `(${digits}`;
+  }
+
+  if (digits.length <= 6) {
+    return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
+  }
+
+  if (digits.length <= 10) {
+    return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+  }
+
+  return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
+};
+
+// =====================================================
+// TELA
+// =====================================================
+
+export function ChangePhoneScreen({
+  onSave,
+  onCancel,
+}: ChangePhoneScreenProps) {
   const [newPhone, setNewPhone] = useState('');
   const [confirmPhone, setConfirmPhone] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
   const validate = (): FormErrors => {
     const errors: FormErrors = {};
+
     const phoneDigits = newPhone.replace(/\D/g, '');
     const confirmationDigits = confirmPhone.replace(/\D/g, '');
 
-    if (!currentPassword) {
-      errors.currentPassword = 'Informe sua palavra-passe atual.';
+    if (!phoneDigits) {
+      errors.newPhone = 'Informe o novo número de telefone.';
+    } else if (![10, 11].includes(phoneDigits.length)) {
+      errors.newPhone =
+        'Informe um telefone válido com DDD (10 ou 11 dígitos).';
     }
-    if (!newPhone.trim()) {
-      errors.newPhone = 'Informe o novo número de telemóvel.';
-    } else if (phoneDigits.length < 8) {
-      errors.newPhone = 'Informe um número de telemóvel válido.';
-    }
-    if (!confirmPhone.trim()) {
-      errors.confirmPhone = 'Confirme o novo número de telemóvel.';
+
+    if (!confirmationDigits) {
+      errors.confirmPhone = 'Confirme o novo número de telefone.';
     } else if (phoneDigits !== confirmationDigits) {
-      errors.confirmPhone = 'Os números de telemóvel não coincidem.';
+      errors.confirmPhone = 'Os números de telefone não coincidem.';
     }
 
     return errors;
@@ -57,13 +90,15 @@ export function ChangePhoneScreen({ onSave, onCancel }: ChangePhoneScreenProps) 
 
   const handleSubmit = () => {
     setSubmitted(true);
-    if (Object.keys(validate()).length > 0) {
+
+    const validationErrors = validate();
+
+    if (Object.keys(validationErrors).length > 0) {
       return;
     }
 
     onSave({
-      currentPassword,
-      newPhone: newPhone.trim(),
+      newPhone: newPhone.replace(/\D/g, ''),
     });
   };
 
@@ -86,45 +121,28 @@ export function ChangePhoneScreen({ onSave, onCancel }: ChangePhoneScreenProps) 
             <Text accessibilityRole="header" style={styles.title}>
               Alterar telefone
             </Text>
+
             <Text style={styles.subtitle}>
-              Confirme sua identidade e informe o novo número
+              Informe e confirme seu novo número de telefone.
             </Text>
           </View>
 
           <View style={styles.card}>
             <View style={styles.fieldGroup}>
-              <Text style={styles.label}>Senha atual</Text>
-              <TextInput
-                accessibilityLabel="Senha atual"
-                autoCapitalize="none"
-                autoCorrect={false}
-                onChangeText={setCurrentPassword}
-                placeholder="Digite sua senha"
-                placeholderTextColor="#8A8A8A"
-                returnKeyType="next"
-                secureTextEntry
-                style={styles.input}
-                value={currentPassword}
-              />
-              {errors.currentPassword && (
-                <Text accessibilityRole="alert" style={styles.errorText}>
-                  {errors.currentPassword}
-                </Text>
-              )}
-            </View>
-
-            <View style={styles.fieldGroup}>
               <Text style={styles.label}>Novo telefone / WhatsApp</Text>
+
               <TextInput
-                accessibilityLabel="Novo telefone / WhatsApp"
+                accessibilityLabel="Novo telefone ou WhatsApp"
                 keyboardType="phone-pad"
-                onChangeText={setNewPhone}
+                maxLength={15}
+                onChangeText={(value) => setNewPhone(formatPhone(value))}
                 placeholder="(00) 00000-0000"
                 placeholderTextColor="#8A8A8A"
                 returnKeyType="next"
                 style={styles.input}
                 value={newPhone}
               />
+
               {errors.newPhone && (
                 <Text accessibilityRole="alert" style={styles.errorText}>
                   {errors.newPhone}
@@ -133,18 +151,25 @@ export function ChangePhoneScreen({ onSave, onCancel }: ChangePhoneScreenProps) 
             </View>
 
             <View style={styles.fieldGroup}>
-              <Text style={styles.label}>Confirme o novo telefone</Text>
+              <Text style={styles.label}>
+                Confirme o novo telefone
+              </Text>
+
               <TextInput
                 accessibilityLabel="Confirme o novo telefone"
                 keyboardType="phone-pad"
-                onChangeText={setConfirmPhone}
+                maxLength={15}
+                onChangeText={(value) =>
+                  setConfirmPhone(formatPhone(value))
+                }
                 onSubmitEditing={handleSubmit}
-                placeholder="Digite novamente"
+                placeholder="(00) 00000-0000"
                 placeholderTextColor="#8A8A8A"
                 returnKeyType="done"
                 style={styles.input}
                 value={confirmPhone}
               />
+
               {errors.confirmPhone && (
                 <Text accessibilityRole="alert" style={styles.errorText}>
                   {errors.confirmPhone}
@@ -162,7 +187,10 @@ export function ChangePhoneScreen({ onSave, onCancel }: ChangePhoneScreenProps) 
               accessibilityRole="button"
               accessibilityLabel="Cancelar e voltar ao perfil"
               onPress={onCancel}
-              style={({ pressed }) => [styles.cancelButton, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                styles.cancelButton,
+                pressed && styles.pressed,
+              ]}
             >
               <Text style={styles.cancelText}>Cancelar</Text>
             </Pressable>
@@ -172,6 +200,10 @@ export function ChangePhoneScreen({ onSave, onCancel }: ChangePhoneScreenProps) 
     </View>
   );
 }
+
+// =====================================================
+// ESTILOS
+// =====================================================
 
 const styles = StyleSheet.create({
   screen: {

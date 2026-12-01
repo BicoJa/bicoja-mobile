@@ -10,10 +10,60 @@ export function isApiConfigured(): boolean {
 
 
 // ============================================
+// AUTENTICAÇÃO JWT
+// ============================================
+
+let authToken: string | null = null;
+
+export function setAuthToken(token: string): void {
+  authToken = token;
+}
+
+export function clearAuthToken(): void {
+  authToken = null;
+}
+
+
+// ============================================
 // TIPOS E STATUS
 // ============================================
 
-export type StatusVaga = 'ABERTA' | 'ENCERRADA' | 'CANCELADA';
+export type UsuarioCadastroDTO = {
+  nome: string;
+  telefone: string;
+  cpf: string;
+  senha: string;
+};
+
+export type UsuarioResponseDTO = {
+  id_usuario: number;
+  nome: string;
+  telefone: string;
+  cpf: string;
+};
+
+export type AlterarSenhaDTO = {
+  senhaAtual: string;
+  novaSenha: string;
+};
+
+export type HabilidadeResponseDTO = {
+  id: number;
+  nome: string;
+};
+
+export type NotificacaoResponseDTO = {
+  id: number;
+  idUsuario: number;
+  mensagem: string;
+  dataCriacao: string;
+  lida: boolean;
+};
+
+export type StatusVaga =
+  | 'ABERTA'
+  | 'ENCERRADA'
+  | 'CANCELADA';
 
 export type StatusCandidatura =
   | 'PENDENTE'
@@ -24,9 +74,23 @@ export type StatusCandidatura =
 export type StatusContratacao =
   | 'AGUARDANDO_ACEITE'
   | 'ACEITA'
-  | 'RECUSADA';
+  | 'RECUSADA'
+  | 'CONCLUIDA';
 
-export type VagaRequestDTO = Record<string, unknown>;
+export type VagaRequestDTO = {
+  habilidade: string;
+  titulo: string;
+  descricao: string;
+  endereco: {
+    cep: string;
+    logradouro: string;
+    numero: string;
+    complemento?: string;
+    bairro: string;
+    cidade: string;
+    uf: string;
+  };
+};
 
 export type AtualizarStatusVagaDTO = Record<string, unknown>;
 
@@ -49,6 +113,7 @@ export type ContratacaoResponseDTO = {
   nomeProfissional: string;
   status: StatusContratacao;
   dataContratacao: string;
+  avaliada: boolean;
 };
 
 export type AvaliacaoProfissionalRequestDTO = {
@@ -67,6 +132,11 @@ export type AvaliacaoProfissionalResponseDTO = {
   comentario: string | null;
 };
 
+// DTO com a avaliação média do perfil profissional
+export type ProfissionalAvaliacaoDTO = {
+  avaliacao: number | null;
+};
+
 
 // ============================================
 // FUNÇÃO CENTRAL DE REQUISIÇÕES
@@ -74,31 +144,66 @@ export type AvaliacaoProfissionalResponseDTO = {
 
 async function requestJson<T>(
   path: string,
-  init?: RequestInit
+  init?: RequestInit,
+  incluirToken: boolean = true
 ): Promise<T> {
+
   if (!API_URL) {
-    throw new Error('Configure EXPO_PUBLIC_API_URL no arquivo .env');
+    throw new Error(
+      'Configure EXPO_PUBLIC_API_URL no arquivo .env'
+    );
   }
 
+  const headers = new Headers(init?.headers);
+
+  headers.set('Accept', 'application/json');
+
+  if (init?.body) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  // Adiciona JWT somente quando solicitado.
+  if (authToken && incluirToken) {
+    headers.set('Authorization', `Bearer ${authToken}`);
+  }
+
+  console.log('🔐 AUTENTICAÇÃO:', {
+    endpoint: path,
+    tokenDisponivel: Boolean(authToken),
+    tokenEnviado: Boolean(authToken && incluirToken),
+  });
+
+  const baseUrl = API_URL.replace(/\/+$/, '');
+
   const response = await fetch(
-    `${API_URL.replace(/\/+$/, '')}${path}`,
+    `${baseUrl}${path}`,
     {
       ...init,
-      headers: {
-        Accept: 'application/json',
-        ...(init?.body
-          ? { 'Content-Type': 'application/json' }
-          : {}),
-        ...init?.headers,
-      },
+      headers,
     }
   );
 
-  console.log('📥 RESPOSTA DO BACKEND:', response.status);
-
+  console.log(
+    '📥 REQUISIÇÃO:',
+    path,
+    '| STATUS:',
+    response.status
+  );
 
   if (!response.ok) {
     const mensagem = await response.text();
+
+    if (response.status === 401) {
+      throw new Error(
+        'Sessão não autenticada ou token inválido. Faça login novamente.'
+      );
+    }
+
+    if (response.status === 403) {
+      throw new Error(
+        'Você não tem permissão para realizar esta operação.'
+      );
+    }
 
     throw new Error(
       mensagem || `Erro na API: HTTP ${response.status}`
@@ -123,37 +228,103 @@ async function requestJson<T>(
 
 
 // ============================================
-// VAGAS
+// USUÁRIO
 // ============================================
 
-export function getJobsFromApi(): Promise<unknown> {
-  return requestJson<unknown>('/vaga');
-}
+// Cadastrar usuário.
+// Cadastro é público, portanto não envia JWT.
 
-// Criar vaga
-export function criarVaga(
-  dados: VagaRequestDTO
-): Promise<void> {
-  return requestJson<void>('/vaga', {
-    method: 'POST',
-    body: JSON.stringify(dados),
-  });
-}
+export function cadastrarUsuario(
+  dados: UsuarioCadastroDTO
+): Promise<UsuarioResponseDTO> {
 
-
-// Buscar vagas por profissional
-export function buscarVagasPorProfissional(
-  idUsuario: number
-): Promise<any[]> {
-  return requestJson<any[]>(
-    `/vaga/profissional/${idUsuario}`
+  return requestJson<UsuarioResponseDTO>(
+    '/usuario/cadastro',
+    {
+      method: 'POST',
+      body: JSON.stringify(dados),
+    },
+    false
   );
 }
 
 
-// Buscar vagas por contratante
+// Alterar telefone do usuário autenticado
+
+export async function alterarTelefone(
+  novoTelefone: string
+): Promise<void> {
+
+  return requestJson<void>(
+    '/usuario/telefone',
+    {
+      method: 'PATCH',
+      body: JSON.stringify({
+        novoTelefone,
+      }),
+    }
+  );
+}
+
+
+// Alterar senha do usuário autenticado
+
+export async function alterarSenha(
+  dados: AlterarSenhaDTO
+): Promise<void> {
+
+  return requestJson<void>(
+    '/usuario/senha',
+    {
+      method: 'PATCH',
+      body: JSON.stringify(dados),
+    }
+  );
+}
+
+
+// ============================================
+// VAGAS
+// ============================================
+
+// Buscar vagas disponíveis para o profissional autenticado.
+
+export function getJobsFromApi(): Promise<unknown> {
+  return requestJson<unknown>(
+    '/vaga/profissional'
+  );
+}
+
+
+// Criar vaga
+
+export function criarVaga(
+  dados: VagaRequestDTO
+): Promise<void> {
+
+  return requestJson<void>(
+    '/vaga',
+    {
+      method: 'POST',
+      body: JSON.stringify(dados),
+    }
+  );
+}
+
+
+// Buscar vagas por profissional autenticado
+
+export function buscarVagasPorProfissional(): Promise<any[]> {
+
+  return requestJson<any[]>(
+    '/vaga/profissional'
+  );
+}
+
+
+// Buscar vagas do contratante autenticado
+
 export function buscarVagasPorContratante(
-  idUsuario: number,
   status: StatusVaga
 ): Promise<any[]> {
 
@@ -162,20 +333,25 @@ export function buscarVagasPorContratante(
   });
 
   return requestJson<any[]>(
-    `/vaga/contratante/${idUsuario}?${params.toString()}`
+    `/vaga/contratante?${params.toString()}`
   );
 }
 
 
 // Atualizar status da vaga
+
 export function atualizarStatusVaga(
   id: number,
   dados: AtualizarStatusVagaDTO
 ): Promise<void> {
-  return requestJson<void>(`/vaga/${id}/status`, {
-    method: 'PATCH',
-    body: JSON.stringify(dados),
-  });
+
+  return requestJson<void>(
+    `/vaga/${id}/status`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(dados),
+    }
+  );
 }
 
 
@@ -184,14 +360,13 @@ export function atualizarStatusVaga(
 // ============================================
 
 // Criar candidatura
+
 export function criarCandidatura(
-  idVaga: number,
-  idUsuario: number
+  idVaga: number
 ): Promise<CandidaturaResponseDTO> {
 
   const params = new URLSearchParams({
     idVaga: String(idVaga),
-    idUsuario: String(idUsuario),
   });
 
   return requestJson<CandidaturaResponseDTO>(
@@ -203,18 +378,19 @@ export function criarCandidatura(
 }
 
 
-// Listar candidaturas de um profissional
-export function listarCandidaturasPorProfissional(
-  idUsuario: number
-): Promise<CandidaturaResponseDTO[]> {
+// Listar candidaturas do profissional autenticado
+
+export function listarCandidaturasPorProfissional():
+  Promise<CandidaturaResponseDTO[]> {
 
   return requestJson<CandidaturaResponseDTO[]>(
-    `/candidatura/profissional/${idUsuario}`
+    '/candidatura/profissional'
   );
 }
 
 
-// Listar profissionais de uma vaga
+// Listar candidaturas recebidas em uma vaga
+
 export function listarCandidaturasPorVaga(
   idVaga: number
 ): Promise<CandidaturaResponseDTO[]> {
@@ -226,9 +402,9 @@ export function listarCandidaturasPorVaga(
 
 
 // Atualizar status da candidatura
+
 export function atualizarStatusCandidatura(
   id: number,
-  idUsuario: number,
   status: StatusCandidatura
 ): Promise<CandidaturaResponseDTO> {
 
@@ -237,7 +413,6 @@ export function atualizarStatusCandidatura(
     {
       method: 'PATCH',
       body: JSON.stringify({
-        idUsuario,
         status,
       }),
     }
@@ -245,9 +420,9 @@ export function atualizarStatusCandidatura(
 }
 
 
-// Listar candidaturas de profissional por status
+// Listar candidaturas do profissional por status
+
 export function listarCandidaturasPorProfissionalEStatus(
-  idUsuario: number,
   status: StatusCandidatura
 ): Promise<CandidaturaResponseDTO[]> {
 
@@ -256,12 +431,13 @@ export function listarCandidaturasPorProfissionalEStatus(
   });
 
   return requestJson<CandidaturaResponseDTO[]>(
-    `/candidatura/profissional/${idUsuario}/status?${params.toString()}`
+    `/candidatura/profissional/status?${params.toString()}`
   );
 }
 
 
-// Listar candidaturas de vaga por status
+// Listar candidaturas de uma vaga por status
+
 export function listarCandidaturasPorVagaEStatus(
   idVaga: number,
   status: StatusCandidatura
@@ -278,17 +454,13 @@ export function listarCandidaturasPorVagaEStatus(
 
 
 // Cancelar candidatura
+
 export function cancelarCandidatura(
-  id: number,
-  idUsuario: number
+  id: number
 ): Promise<CandidaturaResponseDTO> {
 
-  const params = new URLSearchParams({
-    idUsuario: String(idUsuario),
-  });
-
   return requestJson<CandidaturaResponseDTO>(
-    `/candidatura/${id}/cancelar?${params.toString()}`,
+    `/candidatura/${id}/cancelar`,
     {
       method: 'PATCH',
     }
@@ -300,42 +472,37 @@ export function cancelarCandidatura(
 // CONTRATAÇÕES
 // ============================================
 
-// Listar contratações de um profissional
-export function listarContratacoesPorProfissional(
-  idUsuario: number
-): Promise<ContratacaoResponseDTO[]> {
+// Listar contratações do profissional autenticado
+
+export function listarContratacoesPorProfissional():
+  Promise<ContratacaoResponseDTO[]> {
 
   return requestJson<ContratacaoResponseDTO[]>(
-    `/contratacao/profissional/${idUsuario}`
+    '/contratacao/profissional'
   );
 }
 
 
 // Consultar contratação específica
+
 export function buscarContratacaoPorId(
-  id: number,
-  idUsuario: number
+  id: number
 ): Promise<ContratacaoResponseDTO> {
 
-  const params = new URLSearchParams({
-    idUsuario: String(idUsuario),
-  });
-
   return requestJson<ContratacaoResponseDTO>(
-    `/contratacao/${id}?${params.toString()}`
+    `/contratacao/${id}`
   );
 }
 
 
 // Aceitar ou recusar contratação
+
 export function atualizarStatusContratacao(
   id: number,
-  idUsuario: number,
   status: StatusContratacao
 ): Promise<ContratacaoResponseDTO> {
 
   const params = new URLSearchParams({
-    idUsuario: String(idUsuario),
     status,
   });
 
@@ -349,8 +516,8 @@ export function atualizarStatusContratacao(
 
 
 // Listar contratações por status
+
 export function listarContratacoesPorStatus(
-  idUsuario: number,
   status: StatusContratacao
 ): Promise<ContratacaoResponseDTO[]> {
 
@@ -359,7 +526,22 @@ export function listarContratacoesPorStatus(
   });
 
   return requestJson<ContratacaoResponseDTO[]>(
-    `/contratacao/profissional/${idUsuario}/status?${params.toString()}`
+    `/contratacao/profissional/status?${params.toString()}`
+  );
+}
+
+
+// Concluir contratação pelo contratante
+
+export function concluirContratacao(
+  id: number
+): Promise<ContratacaoResponseDTO> {
+
+  return requestJson<ContratacaoResponseDTO>(
+    `/contratacao/${id}/concluir`,
+    {
+      method: 'PATCH',
+    }
   );
 }
 
@@ -369,21 +551,161 @@ export function listarContratacoesPorStatus(
 // ============================================
 
 // Avaliar profissional
+
 export function avaliarProfissional(
   idContratacao: number,
-  idUsuario: number,
   dados: AvaliacaoProfissionalRequestDTO
 ): Promise<AvaliacaoProfissionalResponseDTO> {
 
-  const params = new URLSearchParams({
-    idUsuario: String(idUsuario),
-  });
-
   return requestJson<AvaliacaoProfissionalResponseDTO>(
-    `/avaliacao-profissional/${idContratacao}?${params.toString()}`,
+    `/avaliacao-profissional/${idContratacao}`,
     {
       method: 'POST',
       body: JSON.stringify(dados),
     }
+  );
+}
+
+
+// Buscar avaliação média do profissional autenticado
+
+export function buscarAvaliacaoProfissional():
+  Promise<ProfissionalAvaliacaoDTO> {
+
+  return requestJson<ProfissionalAvaliacaoDTO>(
+    '/profissional/perfil'
+  );
+}
+
+
+// ============================================
+// NOTIFICAÇÕES
+// ============================================
+
+// Listar todas as notificações do usuário autenticado
+
+export function listarNotificacoes():
+  Promise<NotificacaoResponseDTO[]> {
+
+  return requestJson<NotificacaoResponseDTO[]>(
+    '/notificacao'
+  );
+}
+
+
+// Listar notificações não lidas
+
+export function listarNotificacoesNaoLidas():
+  Promise<NotificacaoResponseDTO[]> {
+
+  return requestJson<NotificacaoResponseDTO[]>(
+    '/notificacao/nao-lidas'
+  );
+}
+
+
+// Contar notificações não lidas
+
+export function contarNotificacoesNaoLidas():
+  Promise<number> {
+
+  return requestJson<number>(
+    '/notificacao/contar-nao-lidas'
+  );
+}
+
+
+// Marcar notificação como lida
+
+export function marcarNotificacaoComoLida(
+  idNotificacao: number
+): Promise<NotificacaoResponseDTO> {
+
+  return requestJson<NotificacaoResponseDTO>(
+    `/notificacao/${idNotificacao}/lida`,
+    {
+      method: 'PATCH',
+    }
+  );
+}
+
+
+// ============================================
+// HABILIDADES E PERFIL PROFISSIONAL
+// ============================================
+
+// Listar habilidades disponíveis
+
+export async function listarHabilidades():
+  Promise<HabilidadeResponseDTO[]> {
+
+  return requestJson<HabilidadeResponseDTO[]>(
+    '/habilidade'
+  );
+}
+
+
+// Atualizar habilidades do profissional autenticado
+
+export async function atualizarHabilidadesProfissional(
+  habilidadesIds: number[]
+): Promise<void> {
+
+  return requestJson<void>(
+    '/profissional/perfil/habilidades',
+    {
+      method: 'PUT',
+      body: JSON.stringify({
+        habilidadesIds,
+      }),
+    }
+  );
+}
+
+
+// DTO para criação do perfil profissional
+
+export type CriarProfissionalDTO = {
+  habilidadesIds: number[];
+};
+
+
+// Criar perfil profissional
+
+export function criarPerfilProfissional(
+  dados: CriarProfissionalDTO
+): Promise<void> {
+
+  return requestJson<void>(
+    '/profissional/perfil',
+    {
+      method: 'POST',
+      body: JSON.stringify(dados),
+    }
+  );
+}
+
+
+// Verificar se o usuário autenticado possui perfil profissional
+
+export async function verificarPerfilProfissional():
+  Promise<boolean> {
+
+  return requestJson<boolean>(
+    '/profissional/perfil/existe'
+  );
+}
+
+
+// ============================================
+// CONTRATAÇÕES POR VAGA
+// ============================================
+
+export function listarContratacoesPorVaga(
+  idVaga: number
+): Promise<ContratacaoResponseDTO[]> {
+
+  return requestJson<ContratacaoResponseDTO[]>(
+    `/contratacao/vaga/${idVaga}`
   );
 }

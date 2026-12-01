@@ -1,4 +1,10 @@
-import { Job, JobCategory } from '../types';
+import {
+  Job,
+  JobCategory,
+  Endereco,
+  StatusVaga,
+} from '../types';
+
 import {
   buscarVagasPorProfissional,
   buscarVagasPorContratante,
@@ -12,8 +18,10 @@ type VagaResponseDTO = {
   descricao: string;
   habilidade: string;
   endereco?: {
+    cep?: string;
     logradouro?: string;
     numero?: string;
+    complemento?: string;
     bairro?: string;
     cidade?: string;
     uf?: string;
@@ -32,6 +40,7 @@ function converterCategoria(habilidade: string): JobCategory {
     encanador: 'Encanador',
     eletricista: 'Eletricista',
     gesseiro: 'Gesseiro',
+    ajudante: 'Ajudante',
     pintor: 'Pintor',
   };
 
@@ -46,31 +55,44 @@ function converterCategoria(habilidade: string): JobCategory {
   return categoria;
 }
 
-function converterVaga(vaga: VagaResponseDTO): Job {
-  const endereco = vaga.endereco;
+function converterStatus(status: string): StatusVaga {
+  const statusValidos: StatusVaga[] = [
+    'ABERTA',
+    'ENCERRADA',
+    'CANCELADA',
+  ];
 
-  const location = [
-    endereco?.logradouro,
-    endereco?.numero,
-    endereco?.bairro,
-    endereco?.cidade,
-    endereco?.uf,
-  ]
-    .filter(Boolean)
-    .join(', ');
+  if (!statusValidos.includes(status as StatusVaga)) {
+    throw new Error(`Status de vaga não reconhecido: ${status}`);
+  }
+
+  return status as StatusVaga;
+}
+
+function converterVaga(vaga: VagaResponseDTO): Job {
+  const endereco: Endereco = {
+    cep: vaga.endereco?.cep || '',
+    logradouro: vaga.endereco?.logradouro || '',
+    numero: vaga.endereco?.numero || '',
+    complemento: vaga.endereco?.complemento || undefined,
+    bairro: vaga.endereco?.bairro || '',
+    cidade: vaga.endereco?.cidade || '',
+    uf: vaga.endereco?.uf || '',
+  };
 
   return {
     id: String(vaga.id),
     title: vaga.titulo,
     category: converterCategoria(vaga.habilidade),
     contractor: vaga.nomeContratante,
-    location: location || 'Endereço não informado',
+    endereco,
     distance: 'Não informado',
     schedule: 'Não informado',
     description: vaga.descricao,
     benefits: [],
     postedAt: vaga.tempoPublicacao || 'Data não informada',
     imageUrl: '',
+    status: converterStatus(vaga.status),
   };
 }
 
@@ -84,8 +106,8 @@ export async function getJobs(
 
   const vagas =
     role === 'trabalhador'
-      ? await buscarVagasPorProfissional(userId)
-      : await buscarVagasPorContratante(userId, 'ABERTA');
+      ? await buscarVagasPorProfissional()
+      : await buscarVagasPorContratante('ABERTA');
 
   return vagas.map((vaga) =>
     converterVaga(vaga as VagaResponseDTO),

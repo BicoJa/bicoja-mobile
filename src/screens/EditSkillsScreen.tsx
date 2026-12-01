@@ -1,20 +1,26 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
+
 import { BrandWordmark } from '../components/BrandWordmark';
 import { PrimaryButton } from '../components/PrimaryButton';
 
+import {
+  listarHabilidades,
+  HabilidadeResponseDTO,
+} from '../services/api';
+
 type EditSkillsScreenProps = {
   skills: string[];
-  onSave: (skills: string[]) => void;
+  onSave: (habilidadesIds: number[]) => void;
   onCancel: () => void;
 };
 
@@ -23,39 +29,68 @@ export function EditSkillsScreen({
   onSave,
   onCancel,
 }: EditSkillsScreenProps) {
-  const [currentSkills, setCurrentSkills] = useState(skills);
-  const [newSkill, setNewSkill] = useState('');
+  const [habilidades, setHabilidades] = useState<HabilidadeResponseDTO[]>([]);
+  const [habilidadesSelecionadas, setHabilidadesSelecionadas] = useState<
+    number[]
+  >([]);
+
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const addSkill = () => {
-    const skill = newSkill.trim();
-    if (!skill) {
-      setError('Digite uma habilidade para adicionar.');
-      return;
-    }
-    if (currentSkills.some((item) => item.toLocaleLowerCase() === skill.toLocaleLowerCase())) {
-      setError('Essa habilidade já está na lista.');
-      return;
-    }
+  useEffect(() => {
+    carregarHabilidades();
+  }, []);
 
-    setCurrentSkills((items) => [...items, skill]);
-    setNewSkill('');
+  async function carregarHabilidades() {
+    try {
+      setLoading(true);
+      setError('');
+
+      const resposta = await listarHabilidades();
+
+      setHabilidades(resposta);
+
+      // Identifica as habilidades que o profissional já possui.
+      const nomesAtuais = new Set(
+        skills.map((skill) => skill.trim().toLocaleLowerCase('pt-BR')),
+      );
+
+      const idsAtuais = resposta
+        .filter((habilidade) =>
+          nomesAtuais.has(
+            habilidade.nome.trim().toLocaleLowerCase('pt-BR'),
+          ),
+        )
+        .map((habilidade) => habilidade.id);
+
+      setHabilidadesSelecionadas(idsAtuais);
+    } catch (err) {
+      setError('Não foi possível carregar as habilidades.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function alternarHabilidade(id: number) {
+    setHabilidadesSelecionadas((atuais) => {
+      if (atuais.includes(id)) {
+        return atuais.filter((item) => item !== id);
+      }
+
+      return [...atuais, id];
+    });
+
     setError('');
-  };
+  }
 
-  const removeSkill = (skillToRemove: string) => {
-    setCurrentSkills((items) => items.filter((skill) => skill !== skillToRemove));
-    setError('');
-  };
-
-  const handleSave = () => {
-    if (currentSkills.length === 0) {
-      setError('Adicione pelo menos uma habilidade.');
+  function handleSave() {
+    if (habilidadesSelecionadas.length === 0) {
+      setError('Selecione pelo menos uma habilidade.');
       return;
     }
 
-    onSave(currentSkills);
-  };
+    onSave(habilidadesSelecionadas);
+  }
 
   return (
     <View style={styles.screen}>
@@ -76,74 +111,70 @@ export function EditSkillsScreen({
             <Text accessibilityRole="header" style={styles.title}>
               Alterar habilidades
             </Text>
+
             <Text style={styles.subtitle}>
-              Mantenha seus serviços atualizados no perfil
+              Mantenha seus serviços atualizados no perfil.
             </Text>
           </View>
 
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Suas habilidades</Text>
-            <Text style={styles.sectionHint}>
-              Remova serviços ou adicione novas especialidades.
+            <Text style={styles.sectionTitle}>
+              Suas habilidades
             </Text>
 
-            {currentSkills.length > 0 ? (
+            <Text style={styles.sectionHint}>
+              Selecione as habilidades que você oferece.
+            </Text>
+
+            {loading ? (
+              <View style={styles.loadingContainer}>
+                <ActivityIndicator size="large" color="#FF6410" />
+                <Text style={styles.loadingText}>
+                  Carregando habilidades...
+                </Text>
+              </View>
+            ) : habilidades.length > 0 ? (
               <View style={styles.skillList}>
-                {currentSkills.map((skill) => (
-                  <View key={skill} style={styles.skillChip}>
-                    <Text style={styles.skillLabel}>{skill}</Text>
+                {habilidades.map((habilidade) => {
+                  const selecionada = habilidadesSelecionadas.includes(
+                    habilidade.id,
+                  );
+
+                  return (
                     <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Remover ${skill}`}
-                      hitSlop={8}
-                      onPress={() => removeSkill(skill)}
-                      style={({ pressed }) => [
-                        styles.removeButton,
-                        pressed && styles.pressed,
+                      key={habilidade.id}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: selecionada }}
+                      onPress={() => alternarHabilidade(habilidade.id)}
+                      style={[
+                        styles.skillChip,
+                        selecionada && styles.skillChipSelected,
                       ]}
                     >
-                      <Text style={styles.removeLabel}>×</Text>
+                      <Text
+                        style={[
+                          styles.skillLabel,
+                          selecionada && styles.skillLabelSelected,
+                        ]}
+                      >
+                        {selecionada ? '✓  ' : ''}
+                        {habilidade.nome}
+                      </Text>
                     </Pressable>
-                  </View>
-                ))}
+                  );
+                })}
               </View>
-            ) : (
+            ) : !error ? (
               <Text style={styles.emptyState}>
-                Ainda não há habilidades adicionadas.
+                Nenhuma habilidade cadastrada no sistema.
+              </Text>
+            ) : null}
+
+            {!loading && (
+              <Text style={styles.selectedCount}>
+                {habilidadesSelecionadas.length} habilidade(s) selecionada(s)
               </Text>
             )}
-
-            <View style={styles.addSection}>
-              <Text style={styles.label}>Adicionar habilidade</Text>
-              <TextInput
-                accessibilityLabel="Nova habilidade ou categoria de serviço"
-                autoCapitalize="words"
-                autoCorrect={false}
-                onChangeText={(value) => {
-                  setNewSkill(value);
-                  if (error) {
-                    setError('');
-                  }
-                }}
-                onSubmitEditing={addSkill}
-                placeholder="Ex.: Eletricista"
-                placeholderTextColor="#8A8A8A"
-                returnKeyType="done"
-                style={styles.input}
-                value={newSkill}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Adicionar habilidade à lista"
-                onPress={addSkill}
-                style={({ pressed }) => [
-                  styles.addButton,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={styles.addButtonLabel}>Adicionar</Text>
-              </Pressable>
-            </View>
 
             {error ? (
               <Text accessibilityRole="alert" style={styles.errorText}>
@@ -151,12 +182,28 @@ export function EditSkillsScreen({
               </Text>
             ) : null}
 
+            {!loading && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={carregarHabilidades}
+                style={({ pressed }) => [
+                  styles.reloadButton,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.reloadText}>
+                  Atualizar lista
+                </Text>
+              </Pressable>
+            )}
+
             <View style={styles.actions}>
               <PrimaryButton
                 title="Salvar alterações"
                 onPress={handleSave}
                 backgroundColor="#FF6410"
               />
+
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Cancelar e voltar ao perfil"
@@ -166,7 +213,9 @@ export function EditSkillsScreen({
                   pressed && styles.pressed,
                 ]}
               >
-                <Text style={styles.cancelText}>Cancelar</Text>
+                <Text style={styles.cancelText}>
+                  Cancelar
+                </Text>
               </Pressable>
             </View>
           </View>
@@ -247,31 +296,33 @@ const styles = StyleSheet.create({
   },
   skillChip: {
     minHeight: 38,
-    flexDirection: 'row',
-    alignItems: 'center',
+    justifyContent: 'center',
     borderRadius: 19,
+    backgroundColor: '#F2F2F2',
+    borderWidth: 1,
+    borderColor: '#E5E5E5',
+    paddingHorizontal: 13,
+  },
+  skillChipSelected: {
     backgroundColor: '#FFF1E8',
-    paddingLeft: 13,
-    paddingRight: 6,
+    borderColor: '#FF6410',
   },
   skillLabel: {
-    color: '#8F350C',
+    color: '#555555',
     fontSize: 13,
     fontWeight: '700',
   },
-  removeButton: {
-    width: 28,
-    height: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: 3,
-    borderRadius: 14,
+  skillLabelSelected: {
+    color: '#8F350C',
   },
-  removeLabel: {
-    color: '#A63D0A',
-    fontSize: 21,
-    lineHeight: 24,
-    fontWeight: '700',
+  loadingContainer: {
+    alignItems: 'center',
+    paddingVertical: 30,
+  },
+  loadingText: {
+    color: '#777777',
+    fontSize: 13,
+    marginTop: 10,
   },
   emptyState: {
     color: '#777777',
@@ -279,45 +330,26 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     marginTop: 14,
   },
-  addSection: {
-    marginTop: 22,
-  },
-  label: {
-    color: '#26344B',
+  selectedCount: {
+    color: '#555555',
     fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '700',
-    marginBottom: 8,
-  },
-  input: {
-    backgroundColor: '#F5F5F5',
-    borderWidth: 1,
-    borderColor: '#EAEAEA',
-    borderRadius: 14,
-    color: '#1D1D1D',
-    fontSize: 15,
     fontWeight: '600',
-    minHeight: 52,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  addButton: {
-    alignSelf: 'flex-start',
-    justifyContent: 'center',
-    minHeight: 40,
-    paddingHorizontal: 4,
-    marginTop: 4,
-  },
-  addButtonLabel: {
-    color: '#FF6410',
-    fontSize: 14,
-    fontWeight: '800',
+    marginTop: 18,
   },
   errorText: {
     color: '#B3261E',
     fontSize: 12,
     fontWeight: '600',
-    marginTop: 8,
+    marginTop: 10,
+  },
+  reloadButton: {
+    alignSelf: 'flex-start',
+    paddingVertical: 10,
+  },
+  reloadText: {
+    color: '#FF6410',
+    fontSize: 13,
+    fontWeight: '700',
   },
   actions: {
     marginTop: 14,

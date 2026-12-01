@@ -1,10 +1,15 @@
-export type JobCategory = 
+export type JobCategory =
   | 'Pedreiro'
   | 'Encanador'
   | 'Eletricista'
   | 'Gesseiro'
   | 'Ajudante'
   | 'Pintor';
+
+export type StatusVaga =
+  | 'ABERTA'
+  | 'ENCERRADA'
+  | 'CANCELADA';
 
 export type Endereco = {
   cep: string;
@@ -21,7 +26,7 @@ export type Job = {
   title: string;
   category: JobCategory;
   contractor: string;
-  endereco: Endereco; // Substitui o antigo 'location: string'
+  endereco: Endereco;
   distance: string;
   schedule: string;
   description: string;
@@ -30,4 +35,5 @@ export type Job = {
   tools?: string[];
   postedAt: string;
   imageUrl: string;
+  status: StatusVaga;
 };
