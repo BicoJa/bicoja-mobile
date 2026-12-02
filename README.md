@@ -9,8 +9,8 @@ Aplicação móvel desenvolvida em **React Native (Expo)** para a plataforma **B
 - **React Native** com **Expo**
 - **TypeScript**
 - **Fetch API** para consumo de serviços HTTP
-- **AsyncStorage** para armazenar o token de autenticação (JWT)
-- **Expo Linear Gradient** e **React Native Safe Area Context** para a interface
+- **Autenticação via JWT**, com o token mantido em memória durante a sessão
+- **React Native Safe Area Context** para a interface
 
 ---
 
