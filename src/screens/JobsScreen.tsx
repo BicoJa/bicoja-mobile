@@ -10,16 +10,22 @@ type UserRole = 'trabalhador' | 'contratante';
 
 type JobsScreenProps = {
   role: UserRole;
+  userName: string;
+  userId: number | null;
   onSelectJob: (job: Job) => void;
-  onOpenProfile: () => void;
   onOpenMyJobs: () => void;
+  onOpenProfile: () => void;
+  onCreateJob: () => void;
 };
 
 export function JobsScreen({
   role,
+  userName,
+  userId,
   onSelectJob,
-  onOpenProfile,
   onOpenMyJobs,
+  onOpenProfile,
+  onCreateJob,
 }: JobsScreenProps) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
@@ -30,7 +36,7 @@ export function JobsScreen({
     setError(null);
 
     try {
-      setJobs(await getJobs());
+      setJobs(await getJobs(userId, role));
     } catch (loadError) {
       setError(
         loadError instanceof Error
@@ -44,7 +50,7 @@ export function JobsScreen({
 
   useEffect(() => {
     void loadJobs();
-  }, []);
+  }, [userId, role]);
 
   return (
     <View style={styles.screen}>
@@ -55,18 +61,24 @@ export function JobsScreen({
         <View style={styles.hero}>
           <View style={styles.topBar}>
             <Text accessibilityLabel="Bico Já" style={styles.brand}>BICO<Text style={styles.brandAccent}>JÁ</Text></Text>
-            <View style={styles.topIcons}>
-              <Text accessibilityLabel="Menu" style={styles.topIcon}>☰</Text>
-              <Text accessibilityLabel="Notificações" style={styles.topIcon}>♧</Text>
-            </View>
           </View>
-          <Text style={styles.greeting}>Olá, José!</Text>
+          <Text style={styles.greeting}>Olá, {userName}!</Text>
           <Text style={styles.subtitle}>
             {role === 'trabalhador'
               ? 'Pronto para encontrar sua próxima oportunidade?'
               : 'Pronto para encontrar profissionais para sua obra?'}
           </Text>
         </View>
+
+        {role === 'contratante' && (
+          <View style={styles.createJobAction}>
+            <PrimaryButton
+              title="Publicar serviço"
+              onPress={onCreateJob}
+              backgroundColor="#FF6410"
+            />
+          </View>
+        )}
 
         <View style={styles.listArea}>
           <View style={styles.sectionHeading}>
@@ -158,16 +170,6 @@ const styles = StyleSheet.create({
   brandAccent: {
     color: '#193C83',
   },
-  topIcons: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 18,
-  },
-  topIcon: {
-    color: '#FFFFFF',
-    fontSize: 22,
-    fontWeight: '700',
-  },
   greeting: {
     color: '#FFFFFF',
     fontSize: 20,
@@ -185,6 +187,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#484848',
     paddingHorizontal: 16,
     paddingBottom: 12,
+  },
+  createJobAction: {
+    backgroundColor: '#484848',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 4,
   },
   sectionHeading: {
     flexDirection: 'row',

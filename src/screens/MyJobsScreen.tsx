@@ -1,215 +1,476 @@
-import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 import { BottomNavigation } from '../components/BottomNavigation';
-import { Job } from '../types';
 
-type MyJobStatus = 'Pendente / Agendado' | 'Em andamento' | 'Concluído';
-type StatusFilter = 'Todos' | MyJobStatus;
+import type { Job, JobCategory } from '../types';
 
-type MyJob = {
-  id: string;
-  job: Job;
-  clientName: string;
-  status: MyJobStatus;
-  statusMessage: string;
-};
+import {
+  buscarVagasPorContratante,
+  type StatusVaga,
+} from '../services/api';
+
+// =====================================================
+// TIPOS
+// =====================================================
 
 type MyJobsScreenProps = {
   onSelectJob: (job: Job) => void;
+  onOpenChat: (job: Job) => void;
   onOpenJobs: () => void;
   onOpenProfile: () => void;
 };
 
-const FILTERS: StatusFilter[] = [
-  'Todos',
-  'Pendente / Agendado',
-  'Em andamento',
-  'Concluído',
-];
+type FiltroVaga = 'TODAS' | StatusVaga;
 
-const MY_JOBS: MyJob[] = [
-  {
-    id: 'historico-pedreiro-01',
-    clientName: 'Mariana Costa',
-    status: 'Pendente / Agendado',
-    statusMessage: 'Visita técnica a combinar',
-    job: {
-      id: 'historico-pedreiro-01',
-      title: 'Pedreiro',
-      category: 'Pedreiro',
-      contractor: 'Mariana Costa',
-      location: 'Manaíra, João Pessoa',
-      distance: '1,2 km de você',
-      schedule: 'Data a combinar após visita',
-      description:
-        'Serviço de alvenaria residencial. O preço será definido após visita técnica e orçamento presencial.',
-      benefits: [],
-      requirements: ['Experiência em alvenaria'],
-      tools: [],
-      postedAt: 'Solicitação recente',
-      imageUrl:
-        'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=900&q=80',
-    },
-  },
-  {
-    id: 'historico-encanador-02',
-    clientName: 'Rafael Almeida',
-    status: 'Em andamento',
-    statusMessage: 'Serviço em execução',
-    job: {
-      id: 'historico-encanador-02',
-      title: 'Encanador',
-      category: 'Encanador',
-      contractor: 'Rafael Almeida',
-      location: 'Tambaú, João Pessoa',
-      distance: '2,3 km de você',
-      schedule: 'Agendado com o cliente',
-      description:
-        'Avaliação e serviço de instalação hidráulica. Escopo e preço definidos após visita ao local.',
-      benefits: [],
-      requirements: ['Experiência em instalação hidráulica'],
-      tools: [],
-      postedAt: 'Serviço em andamento',
-      imageUrl:
-        'https://images.unsplash.com/photo-1541888946425-d81bb19240f5?auto=format&fit=crop&w=900&q=80',
-    },
-  },
-  {
-    id: 'historico-eletricista-03',
-    clientName: 'Joana Ribeiro',
-    status: 'Concluído',
-    statusMessage: 'Serviço finalizado',
-    job: {
-      id: 'historico-eletricista-03',
-      title: 'Eletricista',
-      category: 'Eletricista',
-      contractor: 'Joana Ribeiro',
-      location: 'Bancários, João Pessoa',
-      distance: '1,9 km de você',
-      schedule: 'Concluído',
-      description:
-        'Serviço de instalação elétrica. O orçamento foi alinhado presencialmente antes do início.',
-      benefits: [],
-      requirements: ['Experiência comprovada'],
-      tools: [],
-      postedAt: 'Serviço concluído',
-      imageUrl:
-        'https://images.unsplash.com/photo-1621905251918-48416bd8575a?auto=format&fit=crop&w=900&q=80',
-    },
-  },
-];
+type VagaResponseDTO = {
+  id: number;
+  titulo: string;
+  descricao: string;
+  habilidade: string;
 
-const STATUS_COLORS: Record<MyJobStatus, { background: string; text: string }> = {
-  'Pendente / Agendado': { background: '#FFF0E4', text: '#B94A1C' },
-  'Em andamento': { background: '#E8EEF5', text: '#3E5C7A' },
-  Concluído: { background: '#E8F2EA', text: '#3D7048' },
+  endereco?: {
+    cep?: string;
+    logradouro?: string;
+    numero?: string;
+    complemento?: string;
+    bairro?: string;
+    cidade?: string;
+    uf?: string;
+  };
+
+  status?: StatusVaga;
+  tempoPublicacao?: string;
+  nomeContratante?: string;
+  telefoneContratante?: string;
+  tempoEncerramento?: string;
+  tempoCancelamento?: string;
 };
+
+type VagaListada = {
+  job: Job;
+  status: StatusVaga;
+};
+
+// =====================================================
+// ABAS
+// =====================================================
+
+const TABS: { id: FiltroVaga; label: string }[] = [
+  { id: 'TODAS', label: 'Todas' },
+  { id: 'ABERTA', label: 'Abertas' },
+  { id: 'ENCERRADA', label: 'Encerradas' },
+  { id: 'CANCELADA', label: 'Canceladas' },
+];
+
+// =====================================================
+// CONVERSÃO DE CATEGORIA
+// =====================================================
+
+function converterCategoria(habilidade: string): JobCategory {
+  const categorias: Record<string, JobCategory> = {
+    pedreiro: 'Pedreiro',
+    encanador: 'Encanador',
+    eletricista: 'Eletricista',
+    gesseiro: 'Gesseiro',
+    ajudante: 'Ajudante',
+    pintor: 'Pintor',
+  };
+
+  const chave = habilidade.trim().toLowerCase();
+
+  const categoria = categorias[chave];
+
+  if (!categoria) {
+    throw new Error(
+      `A habilidade "${habilidade}" não possui uma categoria correspondente no aplicativo.`,
+    );
+  }
+
+  return categoria;
+}
+
+// =====================================================
+// CONVERSÃO DA VAGA
+// =====================================================
+
+function converterVaga(
+  vaga: VagaResponseDTO,
+  statusConsultado: StatusVaga,
+): Job {
+  return {
+    id: String(vaga.id),
+
+    title: vaga.titulo,
+
+    category: converterCategoria(vaga.habilidade),
+
+    contractor: vaga.nomeContratante || 'Contratante',
+
+    endereco: {
+      cep: vaga.endereco?.cep || '',
+      logradouro: vaga.endereco?.logradouro || '',
+      numero: vaga.endereco?.numero || '',
+      complemento: vaga.endereco?.complemento || undefined,
+      bairro: vaga.endereco?.bairro || '',
+      cidade: vaga.endereco?.cidade || '',
+      uf: vaga.endereco?.uf || '',
+    },
+
+    distance: 'Não informado',
+
+    schedule: 'Não informado',
+
+    description: vaga.descricao,
+
+    benefits: [],
+
+    postedAt: vaga.tempoPublicacao || 'Data não informada',
+
+    imageUrl: '',
+
+    status: vaga.status || statusConsultado,
+  };
+}
+
+// =====================================================
+// TELA MINHAS VAGAS
+// =====================================================
 
 export function MyJobsScreen({
   onSelectJob,
   onOpenJobs,
   onOpenProfile,
 }: MyJobsScreenProps) {
-  const [filter, setFilter] = useState<StatusFilter>('Todos');
+  const insets = useSafeAreaInsets();
 
-  const visibleJobs = useMemo(
-    () =>
-      filter === 'Todos'
-        ? MY_JOBS
-        : MY_JOBS.filter((item) => item.status === filter),
-    [filter],
-  );
+  const [activeTab, setActiveTab] = useState<FiltroVaga>('TODAS');
+
+  const [vagas, setVagas] = useState<VagaListada[]>([]);
+
+  const [loading, setLoading] = useState(true);
+
+  const [error, setError] = useState<string | null>(null);
+
+  // =====================================================
+  // BUSCAR VAGAS DO CONTRATANTE
+  // =====================================================
+
+  const carregarVagas = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+
+      const [abertas, encerradas, canceladas] = await Promise.all([
+        buscarVagasPorContratante('ABERTA'),
+        buscarVagasPorContratante('ENCERRADA'),
+        buscarVagasPorContratante('CANCELADA'),
+      ]);
+
+      const todasVagas: VagaListada[] = [
+        ...abertas.map((vaga) => ({
+          job: converterVaga(
+            vaga as VagaResponseDTO,
+            'ABERTA',
+          ),
+          status: 'ABERTA' as StatusVaga,
+        })),
+
+        ...encerradas.map((vaga) => ({
+          job: converterVaga(
+            vaga as VagaResponseDTO,
+            'ENCERRADA',
+          ),
+          status: 'ENCERRADA' as StatusVaga,
+        })),
+
+        ...canceladas.map((vaga) => ({
+          job: converterVaga(
+            vaga as VagaResponseDTO,
+            'CANCELADA',
+          ),
+          status: 'CANCELADA' as StatusVaga,
+        })),
+      ];
+
+      setVagas(todasVagas);
+    } catch (err) {
+      console.error('Erro ao carregar minhas vagas:', err);
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível carregar suas vagas.',
+      );
+
+      setVagas([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  // =====================================================
+  // CARREGAMENTO INICIAL
+  // =====================================================
+
+  useEffect(() => {
+    carregarVagas();
+  }, [carregarVagas]);
+
+  // =====================================================
+  // FILTRAR VAGAS
+  // =====================================================
+
+  const vagasFiltradas = useMemo(() => {
+    if (activeTab === 'TODAS') {
+      return vagas;
+    }
+
+    return vagas.filter(
+      (vaga) => vaga.status === activeTab,
+    );
+  }, [vagas, activeTab]);
+
+  // =====================================================
+  // CONTADORES
+  // =====================================================
+
+  const quantidadePorStatus = (status: FiltroVaga) => {
+    if (status === 'TODAS') {
+      return vagas.length;
+    }
+
+    return vagas.filter(
+      (vaga) => vaga.status === status,
+    ).length;
+  };
+
+  // =====================================================
+  // ABRIR DETALHES
+  // =====================================================
+
+  const handleSelectJob = (job: Job) => {
+    onSelectJob(job);
+  };
+
+  // =====================================================
+  // RENDERIZAÇÃO
+  // =====================================================
 
   return (
-    <View style={styles.screen}>
+    <View
+      style={[
+        styles.screen,
+        { marginTop: -insets.top },
+      ]}
+    >
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          {
+            paddingBottom: 110 + insets.bottom,
+          },
+        ]}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.eyebrow}>ACOMPANHAMENTO</Text>
-        <Text style={styles.title}>Meus bicos</Text>
-        <Text style={styles.subtitle}>
-          Acompanhe os serviços e combine a visita para definir o orçamento.
-        </Text>
+        {/* CABEÇALHO */}
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filters}
+        <View
+          style={[
+            styles.header,
+            { paddingTop: 24 + insets.top },
+          ]}
         >
-          {FILTERS.map((item) => {
-            const selected = filter === item;
-            return (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                key={item}
-                onPress={() => setFilter(item)}
-                style={[
-                  styles.filter,
-                  selected && styles.selectedFilter,
-                ]}
-              >
-                <Text
-                  numberOfLines={1}
-                  style={[styles.filterText, selected && styles.selectedFilterText]}
+          <Text style={styles.eyebrow}>
+            BICO JÁ
+          </Text>
+
+          <Text style={styles.title}>
+            Minhas Vagas
+          </Text>
+
+          <Text style={styles.subtitle}>
+            Gerencie as vagas que você publicou.
+          </Text>
+        </View>
+
+        <View style={styles.main}>
+          {/* BOTÃO ATUALIZAR */}
+
+          <Pressable
+            style={[
+              styles.refreshButton,
+              loading && styles.disabledButton,
+            ]}
+            onPress={carregarVagas}
+            disabled={loading}
+          >
+            <Text style={styles.refreshButtonText}>
+              {loading ? 'Atualizando...' : 'Atualizar vagas'}
+            </Text>
+          </Pressable>
+
+          {/* ABAS */}
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.tabs}
+          >
+            {TABS.map((tab) => {
+              const selected = activeTab === tab.id;
+
+              return (
+                <Pressable
+                  key={tab.id}
+                  onPress={() => setActiveTab(tab.id)}
+                  style={[
+                    styles.tab,
+                    selected && styles.selectedTab,
+                  ]}
                 >
-                  {item}
+                  <Text
+                    style={[
+                      styles.tabText,
+                      selected && styles.selectedTabText,
+                    ]}
+                  >
+                    {tab.label} ({quantidadePorStatus(tab.id)})
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          {/* CARREGAMENTO */}
+
+          {loading && (
+            <View style={styles.messageContainer}>
+              <ActivityIndicator
+                size="large"
+                color="#FF6410"
+              />
+
+              <Text style={styles.messageText}>
+                Carregando suas vagas...
+              </Text>
+            </View>
+          )}
+
+          {/* ERRO */}
+
+          {!loading && error && (
+            <View style={styles.messageContainer}>
+              <Text style={styles.errorTitle}>
+                Não foi possível carregar suas vagas.
+              </Text>
+
+              <Text style={styles.messageText}>
+                {error}
+              </Text>
+
+              <Pressable
+                style={styles.retryButton}
+                onPress={carregarVagas}
+              >
+                <Text style={styles.retryButtonText}>
+                  Tentar novamente
                 </Text>
               </Pressable>
-            );
-          })}
-        </ScrollView>
+            </View>
+          )}
 
-        <Text style={styles.resultCount}>
-          {visibleJobs.length} {visibleJobs.length === 1 ? 'serviço' : 'serviços'}
-        </Text>
+          {/* LISTA VAZIA */}
 
-        {visibleJobs.length > 0 ? (
-          visibleJobs.map((item) => {
-            const statusStyle = STATUS_COLORS[item.status];
-            return (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${item.job.title}, ${item.job.location}, cliente ${item.clientName}, estado ${item.status}. Abrir detalhes.`}
-                key={item.id}
-                onPress={() => onSelectJob(item.job)}
-                style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+          {!loading &&
+            !error &&
+            vagasFiltradas.length === 0 && (
+              <View style={styles.messageContainer}>
+                <Text style={styles.emptyTitle}>
+                  Nenhuma vaga encontrada.
+                </Text>
+
+                <Text style={styles.messageText}>
+                  {activeTab === 'TODAS'
+                    ? 'Você ainda não publicou nenhuma vaga.'
+                    : 'Não existem vagas com este status.'}
+                </Text>
+              </View>
+            )}
+
+          {/* LISTAGEM */}
+
+          {!loading &&
+            !error &&
+            vagasFiltradas.map(({ job, status }) => (
+              <View
+                key={job.id}
+                style={styles.card}
               >
                 <View style={styles.cardHeader}>
-                  <View style={styles.titleGroup}>
-                    <Text style={styles.jobTitle}>{item.job.title}</Text>
-                    <Text style={styles.location}>{item.job.location}</Text>
+                  <View style={styles.categoryBadge}>
+                    <Text style={styles.categoryText}>
+                      {job.category}
+                    </Text>
                   </View>
-                  <View style={[styles.statusBadge, { backgroundColor: statusStyle.background }]}>
-                    <Text style={[styles.statusText, { color: statusStyle.text }]}>
-                      {item.status}
+
+                  <View
+                    style={[
+                      styles.statusBadge,
+                      status === 'ABERTA' && styles.statusOpen,
+                      status === 'ENCERRADA' && styles.statusClosed,
+                      status === 'CANCELADA' && styles.statusCancelled,
+                    ]}
+                  >
+                    <Text style={styles.statusText}>
+                      {getStatusLabel(status)}
                     </Text>
                   </View>
                 </View>
 
-                <View style={styles.divider} />
+                <Text style={styles.jobTitle}>
+                  {job.title}
+                </Text>
 
-                <View style={styles.cardFooter}>
-                  <View style={styles.clientBlock}>
-                    <Text style={styles.label}>CLIENTE</Text>
-                    <Text style={styles.clientName}>{item.clientName}</Text>
-                    <Text style={styles.statusMessage}>{item.statusMessage}</Text>
-                  </View>
-                  <Text style={styles.openDetails}>Detalhes ›</Text>
-                </View>
-              </Pressable>
-            );
-          })
-        ) : (
-          <View style={styles.emptyCard}>
-            <Text style={styles.emptyTitle}>Nenhum serviço nesta etapa</Text>
-            <Text style={styles.emptyMessage}>
-              Os serviços desta categoria aparecerão aqui quando estiverem disponíveis.
-            </Text>
-          </View>
-        )}
+                <Text style={styles.address}>
+                  {formatarEndereco(job)}
+                </Text>
+
+                <Text
+                  style={styles.description}
+                  numberOfLines={3}
+                >
+                  {job.description}
+                </Text>
+
+                <Text style={styles.postedAt}>
+                  Publicação: {job.postedAt}
+                </Text>
+
+                <Pressable
+                  style={styles.detailsButton}
+                  onPress={() => handleSelectJob(job)}
+                >
+                  <Text style={styles.detailsButtonText}>
+                    Ver detalhes
+                  </Text>
+                </Pressable>
+              </View>
+            ))}
+        </View>
       </ScrollView>
+
+      {/* NAVEGAÇÃO INFERIOR */}
 
       <BottomNavigation
         active="myJobs"
@@ -221,173 +482,272 @@ export function MyJobsScreen({
   );
 }
 
+// =====================================================
+// FUNÇÕES AUXILIARES
+// =====================================================
+
+function getStatusLabel(status: StatusVaga): string {
+  switch (status) {
+    case 'ABERTA':
+      return 'Aberta';
+
+    case 'ENCERRADA':
+      return 'Encerrada';
+
+    case 'CANCELADA':
+      return 'Cancelada';
+
+    default:
+      return 'Desconhecido';
+  }
+}
+
+function formatarEndereco(job: Job): string {
+  const {
+    logradouro,
+    numero,
+    bairro,
+    cidade,
+    uf,
+  } = job.endereco;
+
+  const endereco = [
+    logradouro,
+    numero,
+    bairro,
+    cidade,
+    uf,
+  ].filter(Boolean);
+
+  return endereco.length > 0
+    ? endereco.join(', ')
+    : 'Endereço não informado';
+}
+
+// =====================================================
+// ESTILOS
+// =====================================================
+
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F1F1F1',
+    backgroundColor: '#F7F7F7',
   },
+
   content: {
     flexGrow: 1,
-    paddingHorizontal: 18,
-    paddingTop: 30,
-    paddingBottom: 18,
   },
+
+  header: {
+    backgroundColor: '#FF6410',
+    paddingHorizontal: 20,
+    paddingBottom: 25,
+  },
+
   eyebrow: {
-    color: '#E9570B',
-    fontSize: 10,
-    lineHeight: 15,
-    letterSpacing: 1.5,
+    color: '#FFF1E8',
+    fontSize: 11,
     fontWeight: '800',
+    letterSpacing: 0.8,
   },
+
   title: {
-    color: '#222222',
-    fontSize: 28,
-    lineHeight: 35,
+    color: '#FFFFFF',
+    fontSize: 27,
     fontWeight: '900',
-    marginTop: 4,
-  },
-  subtitle: {
-    color: '#666666',
-    fontSize: 13,
-    lineHeight: 19,
     marginTop: 5,
   },
-  filters: {
-    gap: 8,
-    paddingTop: 20,
-    paddingBottom: 15,
+
+  subtitle: {
+    color: '#FFF1E8',
+    fontSize: 13,
+    marginTop: 5,
   },
-  filter: {
-    height: 36,
-    flexShrink: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#D8D8D8',
-    borderRadius: 18,
-    backgroundColor: '#FFFFFF',
+
+  main: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+  },
+
+  refreshButton: {
+    alignSelf: 'flex-end',
+    paddingVertical: 8,
     paddingHorizontal: 12,
-  },
-  selectedFilter: {
-    backgroundColor: '#FF6410',
-  },
-  filterText: {
-    color: '#555555',
-    fontSize: 11,
-    lineHeight: 16,
-    fontWeight: '700',
-  },
-  selectedFilterText: {
-    color: '#FFFFFF',
-  },
-  resultCount: {
-    color: '#777777',
-    fontSize: 12,
-    fontWeight: '600',
-    marginBottom: 9,
-  },
-  card: {
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#E3E3E3',
-    backgroundColor: '#FFFFFF',
-    padding: 15,
     marginBottom: 12,
   },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 9,
+
+  disabledButton: {
+    opacity: 0.5,
   },
-  titleGroup: {
-    flex: 1,
-  },
-  jobTitle: {
-    color: '#252525',
-    fontSize: 16,
-    lineHeight: 21,
+
+  refreshButtonText: {
+    color: '#FF6410',
+    fontSize: 13,
     fontWeight: '800',
   },
-  location: {
-    color: '#666666',
+
+  tabs: {
+    gap: 8,
+    paddingBottom: 18,
+  },
+
+  tab: {
+    paddingVertical: 12,
+    paddingHorizontal: 15,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E2E2',
+    backgroundColor: '#FFFFFF',
+  },
+
+  selectedTab: {
+    backgroundColor: '#FF6410',
+    borderColor: '#FF6410',
+  },
+
+  tabText: {
+    color: '#555555',
     fontSize: 12,
-    lineHeight: 18,
-    marginTop: 4,
+    fontWeight: '700',
   },
-  statusBadge: {
-    maxWidth: 136,
-    borderRadius: 13,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
+
+  selectedTabText: {
+    color: '#FFFFFF',
   },
-  statusText: {
-    fontSize: 10,
-    lineHeight: 14,
+
+  messageContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 45,
+    paddingHorizontal: 20,
+  },
+
+  messageText: {
+    color: '#666666',
+    fontSize: 13,
+    textAlign: 'center',
+    lineHeight: 20,
+    marginTop: 10,
+  },
+
+  emptyTitle: {
+    color: '#222222',
+    fontSize: 17,
+    fontWeight: '800',
+  },
+
+  errorTitle: {
+    color: '#C62828',
+    fontSize: 16,
     fontWeight: '800',
     textAlign: 'center',
   },
-  divider: {
-    height: 1,
-    backgroundColor: '#EEEEEE',
-    marginVertical: 12,
+
+  retryButton: {
+    backgroundColor: '#FF6410',
+    paddingVertical: 12,
+    paddingHorizontal: 22,
+    borderRadius: 10,
+    marginTop: 18,
   },
-  cardFooter: {
+
+  retryButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+  },
+
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E8E8E8',
+    padding: 16,
+    marginBottom: 13,
+  },
+
+  cardHeader: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
   },
-  clientBlock: {
-    flex: 1,
+
+  categoryBadge: {
+    backgroundColor: '#FFF1E8',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
   },
-  label: {
-    color: '#888888',
-    fontSize: 9,
-    lineHeight: 13,
-    letterSpacing: 0.7,
-    fontWeight: '800',
-  },
-  clientName: {
-    color: '#333333',
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: '700',
-    marginTop: 2,
-  },
-  statusMessage: {
-    color: '#777777',
+
+  categoryText: {
+    color: '#A53B08',
     fontSize: 11,
-    lineHeight: 16,
-    marginTop: 3,
-  },
-  openDetails: {
-    color: '#D94D08',
-    fontSize: 12,
-    lineHeight: 18,
     fontWeight: '800',
   },
-  emptyCard: {
-    alignItems: 'center',
-    borderRadius: 16,
-    backgroundColor: '#FFFFFF',
-    padding: 22,
-    marginTop: 4,
+
+  statusBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
   },
-  emptyTitle: {
-    color: '#333333',
-    fontSize: 15,
+
+  statusOpen: {
+    backgroundColor: '#E5F5E9',
+  },
+
+  statusClosed: {
+    backgroundColor: '#EEEEEE',
+  },
+
+  statusCancelled: {
+    backgroundColor: '#FCE8E8',
+  },
+
+  statusText: {
+    color: '#444444',
+    fontSize: 11,
     fontWeight: '800',
-    textAlign: 'center',
   },
-  emptyMessage: {
-    color: '#777777',
+
+  jobTitle: {
+    color: '#222222',
+    fontSize: 18,
+    fontWeight: '800',
+    marginTop: 13,
+  },
+
+  address: {
+    color: '#666666',
     fontSize: 12,
-    lineHeight: 18,
-    textAlign: 'center',
+    lineHeight: 19,
     marginTop: 6,
   },
-  pressed: {
-    opacity: 0.82,
+
+  description: {
+    color: '#555555',
+    fontSize: 13,
+    lineHeight: 20,
+    marginTop: 10,
+  },
+
+  postedAt: {
+    color: '#888888',
+    fontSize: 11,
+    marginTop: 12,
+  },
+
+  detailsButton: {
+    backgroundColor: '#FF6410',
+    borderRadius: 11,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 15,
+  },
+
+  detailsButtonText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
   },
 });

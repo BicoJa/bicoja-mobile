@@ -1,195 +1,273 @@
-import { LinearGradient } from 'expo-linear-gradient';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
-type UserRole = 'trabalhador' | 'contratante';
+import { BrandWordmark } from '../components/BrandWordmark';
+import { PrimaryButton } from '../components/PrimaryButton';
 
-type LoginScreenProps = {
-  onContinue: (role: UserRole) => void;
+export type LoginCredentials = {
+  cpf: string;
+  password: string;
 };
 
-export function LoginScreen({ onContinue }: LoginScreenProps) {
+type LoginScreenProps = {
+  onContinue: (credentials: LoginCredentials) => void;
+  onForgotPassword?: () => void;
+  onRegister?: () => void;
+};
+
+export function LoginScreen({
+  onContinue,
+  onForgotPassword,
+  onRegister,
+}: LoginScreenProps) {
+  const [cpf, setCpf] = useState('');
+  const [password, setPassword] = useState('');
+
+  const isSubmitDisabled =
+    cpf.replace(/\D/g, '').length !== 11 || !password.trim();
+
+  const handleCpfChange = (value: string) => {
+    const digits = value.replace(/\D/g, '').slice(0, 11);
+
+    const formattedCpf = digits
+      .replace(/^(\d{3})(\d)/, '$1.$2')
+      .replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
+      .replace(/\.(\d{3})(\d)/, '.$1-$2');
+
+    setCpf(formattedCpf);
+  };
+
+  const handleSubmit = () => {
+    if (isSubmitDisabled) {
+      return;
+    }
+
+    onContinue({
+      cpf: cpf.replace(/\D/g, ''),
+      password,
+    });
+  };
+
   return (
-    <LinearGradient
-      colors={['#FF4F00', '#FF7900', '#FFB51B']}
-      locations={[0, 0.56, 1]}
-      start={{ x: 0.5, y: 0 }}
-      end={{ x: 0.5, y: 1 }}
-      style={styles.gradient}
-    >
-      <ScrollView
-        contentContainerStyle={styles.container}
-        showsVerticalScrollIndicator={false}
+    <View style={styles.screen}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={styles.keyboardAvoiding}
       >
-        <View style={styles.brand}>
-          <Text style={styles.brandText}>
-            BICO<Text style={styles.brandAccent}>JÁ</Text>
-          </Text>
-        </View>
+        <ScrollView
+          contentContainerStyle={styles.container}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.brandWrap}>
+            <BrandWordmark />
+          </View>
 
-        <View style={styles.intro}>
-          <Text style={styles.eyebrow}>CONECTANDO QUEM FAZ ACONTECER</Text>
-          <Text style={styles.title}>Vamos criar seu perfil</Text>
-          <Text style={styles.subtitle}>Escolha seu perfil para continuar</Text>
-        </View>
+          <View style={styles.header}>
+            <Text style={styles.title}>Bem-vindo(a)</Text>
+            <Text style={styles.subtitle}>Entre para continuar</Text>
+          </View>
 
-        <View style={styles.profileOptions}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Quero trabalhar"
-            onPress={() => onContinue('trabalhador')}
-            style={({ pressed }) => [styles.profileCard, pressed && styles.pressed]}
-          >
-            <View style={styles.profileIllustration}>
-              <Text style={styles.profileEmoji}>👷</Text>
-            </View>
-            <View style={styles.profileCopy}>
-              <Text style={styles.profileTitle}>Quero trabalhar</Text>
-              <Text style={styles.profileDescription}>Encontre um bico perto de você</Text>
-            </View>
-            <Text accessibilityElementsHidden style={styles.arrow}>›</Text>
-          </Pressable>
+          <View style={styles.card}>
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>CPF</Text>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Quero contratar"
-            onPress={() => onContinue('contratante')}
-            style={({ pressed }) => [styles.profileCard, pressed && styles.pressed]}
-          >
-            <View style={[styles.profileIllustration, styles.contractorIllustration]}>
-              <Text style={styles.profileEmoji}>🏗️</Text>
+              <TextInput
+                accessibilityLabel="CPF"
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="number-pad"
+                maxLength={14}
+                onChangeText={handleCpfChange}
+                placeholder="000.000.000-00"
+                placeholderTextColor="#8A8A8A"
+                style={styles.input}
+                value={cpf}
+              />
             </View>
-            <View style={styles.profileCopy}>
-              <Text style={styles.profileTitle}>Quero contratar</Text>
-              <Text style={styles.profileDescription}>Encontre profissionais para sua obra</Text>
-            </View>
-            <Text accessibilityElementsHidden style={styles.arrow}>›</Text>
-          </Pressable>
-        </View>
 
-        <Text style={styles.footer}>Conectando pessoas e oportunidades.</Text>
-      </ScrollView>
-    </LinearGradient>
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>Senha</Text>
+
+              <TextInput
+                accessibilityLabel="Senha"
+                autoCapitalize="none"
+                autoCorrect={false}
+                onChangeText={setPassword}
+                placeholder="••••••••"
+                placeholderTextColor="#8A8A8A"
+                secureTextEntry
+                style={styles.input}
+                value={password}
+              />
+            </View>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Esqueceu a senha?"
+              onPress={onForgotPassword}
+              style={({ pressed }) => [
+                styles.linkButton,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.linkText}>Esqueceu a senha?</Text>
+            </Pressable>
+
+            <PrimaryButton
+              title="Entrar"
+              onPress={handleSubmit}
+              disabled={isSubmitDisabled}
+              backgroundColor="#FF6410"
+            />
+
+            <View style={styles.divider}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>ou</Text>
+              <View style={styles.dividerLine} />
+            </View>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Criar conta"
+              onPress={onRegister}
+              style={({ pressed }) => [
+                styles.registerButton,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.registerText}>
+                Ainda não tem conta? Registe-se
+              </Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  gradient: {
+  screen: {
+    flex: 1,
+    backgroundColor: '#FF5A00',
+  },
+  keyboardAvoiding: {
     flex: 1,
   },
   container: {
     flexGrow: 1,
     justifyContent: 'center',
     paddingHorizontal: 24,
-    paddingTop: 48,
-    paddingBottom: 30,
+    paddingTop: 32,
+    paddingBottom: 32,
   },
-  brand: {
+  brandWrap: {
+    width: '100%',
     alignItems: 'center',
-    marginBottom: 30,
+    marginBottom: 18,
   },
-  brandText: {
-    color: '#FFFFFF',
-    fontSize: 34,
-    lineHeight: 42,
-    letterSpacing: 0.4,
-    fontWeight: '900',
-    textShadowColor: '#173D7A',
-    textShadowOffset: { width: 2, height: 2 },
-    textShadowRadius: 1,
-  },
-  brandAccent: {
-    color: '#FFFFFF',
-  },
-  intro: {
+  header: {
     alignItems: 'center',
-    marginBottom: 22,
-  },
-  eyebrow: {
-    color: '#FFF1D4',
-    fontSize: 11,
-    letterSpacing: 1.8,
-    fontWeight: '800',
-    marginBottom: 8,
+    marginBottom: 18,
   },
   title: {
     color: '#FFFFFF',
-    textAlign: 'center',
-    fontSize: 25,
-    lineHeight: 32,
-    fontWeight: '900',
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: '800',
   },
   subtitle: {
-    color: '#FFFFFF',
-    textAlign: 'center',
+    color: '#D9D9D9',
     fontSize: 14,
     lineHeight: 20,
     fontWeight: '600',
-    marginTop: 8,
+    marginTop: 6,
   },
-  profileOptions: {
-    gap: 12,
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    paddingHorizontal: 18,
+    paddingTop: 20,
+    paddingBottom: 18,
+    shadowColor: '#1B1B1B',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.14,
+    shadowRadius: 15,
+    elevation: 4,
   },
-  profileCard: {
-    minHeight: 100,
+  fieldGroup: {
+    marginBottom: 16,
+  },
+  label: {
+    color: '#26344B',
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '700',
+    marginBottom: 8,
+  },
+  input: {
+    backgroundColor: '#F5F5F5',
+    borderWidth: 1,
+    borderColor: '#EAEAEA',
+    borderRadius: 14,
+    color: '#1D1D1D',
+    fontSize: 15,
+    fontWeight: '600',
+    minHeight: 52,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  linkButton: {
+    alignSelf: 'flex-end',
+    marginTop: -4,
+    marginBottom: 20,
+  },
+  linkText: {
+    color: '#193C83',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  divider: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 18,
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-    backgroundColor: '#FFFFFF',
-    padding: 12,
-    shadowColor: '#8F3300',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.16,
-    shadowRadius: 8,
-    elevation: 3,
+    marginVertical: 18,
   },
-  profileIllustration: {
-    width: 68,
-    height: 68,
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: '#E5E5E5',
+  },
+  dividerText: {
+    color: '#6A6A6A',
+    fontSize: 12,
+    fontWeight: '700',
+    marginHorizontal: 12,
+  },
+  registerButton: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 17,
-    backgroundColor: '#FFF0D8',
+    minHeight: 42,
+    borderRadius: 12,
+    backgroundColor: '#FFF5EE',
+    borderWidth: 1,
+    borderColor: '#FFD9C4',
   },
-  contractorIllustration: {
-    backgroundColor: '#FFE3C2',
-  },
-  profileEmoji: {
-    fontSize: 38,
-  },
-  profileCopy: {
-    flex: 1,
-    marginLeft: 14,
-  },
-  profileTitle: {
-    color: '#A73C0D',
-    fontSize: 16,
-    lineHeight: 22,
-    fontWeight: '900',
-  },
-  profileDescription: {
-    color: '#75503D',
-    fontSize: 12,
-    lineHeight: 17,
-    marginTop: 3,
-  },
-  arrow: {
-    color: '#E9500A',
-    fontSize: 30,
-    lineHeight: 34,
+  registerText: {
+    color: '#FF6410',
+    fontSize: 14,
     fontWeight: '700',
-    paddingHorizontal: 5,
-  },
-  footer: {
-    color: '#FFF7E8',
-    fontSize: 12,
-    fontWeight: '600',
-    textAlign: 'center',
-    marginTop: 22,
   },
   pressed: {
-    opacity: 0.86,
-    transform: [{ scale: 0.99 }],
+    opacity: 0.8,
   },
 });

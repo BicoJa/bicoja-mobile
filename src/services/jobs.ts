@@ -1,129 +1,115 @@
-import { Job, JobCategory } from '../types';
+import {
+  Job,
+  JobCategory,
+  Endereco,
+  StatusVaga,
+} from '../types';
 
-declare const process: {
-  env: {
-    EXPO_PUBLIC_API_URL?: string;
+import {
+  buscarVagasPorProfissional,
+  buscarVagasPorContratante,
+} from './api';
+
+type UserRole = 'trabalhador' | 'contratante';
+
+type VagaResponseDTO = {
+  id: number;
+  titulo: string;
+  descricao: string;
+  habilidade: string;
+  endereco?: {
+    cep?: string;
+    logradouro?: string;
+    numero?: string;
+    complemento?: string;
+    bairro?: string;
+    cidade?: string;
+    uf?: string;
   };
+  status: string;
+  tempoPublicacao: string;
+  nomeContratante: string;
+  telefoneContratante: string;
+  tempoEncerramento?: string;
+  tempoCancelamento?: string;
 };
 
-const DEMO_JOBS: Job[] = [
-  {
-    id: 'alvenaria-01',
-    title: 'Pedreiro',
-    category: 'Pedreiro',
-    contractor: 'Construtora Horizonte',
-    location: 'Manaíra, João Pessoa',
-    distance: '1,2 km de você',
-    schedule: 'Seg a sex, das 7h às 17h',
-    description:
-      'Vaga para pedreiro com experiência em alvenaria. Obra organizada e início imediato. O valor será definido após visita e orçamento no local.',
-    benefits: ['Almoço no local'],
-    requirements: ['Experiência em alvenaria'],
-    tools: ['Ferramentas fornecidas na obra'],
-    postedAt: 'Há 25 min',
-    imageUrl:
-      'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=900&q=80',
-  },
-  {
-    id: 'instalacao-hidraulica-02',
-    title: 'Encanador',
-    category: 'Encanador',
-    contractor: 'Marcos Construções',
-    location: 'Tambaú, João Pessoa',
-    distance: '2,3 km de você',
-    schedule: 'Seg a sex, das 8h às 17h',
-    description:
-      'Serviço de instalação hidráulica em obra residencial. Procuramos profissional responsável e com experiência na função. O preço será definido após visita e orçamento no local.',
-    benefits: [],
-    requirements: ['Experiência em instalação hidráulica'],
-    tools: ['Material fornecido no local'],
-    postedAt: 'Há 1 h',
-    imageUrl:
-      'https://images.unsplash.com/photo-1541888946425-d81bb19240f5?auto=format&fit=crop&w=900&q=80',
-  },
-  {
-    id: 'instalacao-eletrica-03',
-    title: 'Eletricista',
-    category: 'Eletricista',
-    contractor: 'Equipe Nova Casa',
-    location: 'Bancários, João Pessoa',
-    distance: '1,9 km de você',
-    schedule: 'Seg a sex, horário comercial',
-    description:
-      'Serviço de instalação elétrica em um empreendimento predial. Buscamos profissional responsável, com experiência comprovada e disponibilidade para começar esta semana. O preço será definido após visita e orçamento no local.',
-    benefits: [],
-    requirements: ['Experiência comprovada', 'Disponibilidade para começar esta semana'],
-    tools: ['Ferramentas inclusas na obra'],
-    postedAt: 'Há 3 h',
-    imageUrl:
-      'https://images.unsplash.com/photo-1621905251918-48416bd8575a?auto=format&fit=crop&w=900&q=80',
-  },
-];
+function converterCategoria(habilidade: string): JobCategory {
+  const categorias: Record<string, JobCategory> = {
+    pedreiro: 'Pedreiro',
+    encanador: 'Encanador',
+    eletricista: 'Eletricista',
+    gesseiro: 'Gesseiro',
+    ajudante: 'Ajudante',
+    pintor: 'Pintor',
+  };
 
-const isJobCategory = (value: unknown): value is JobCategory =>
-  value === 'Pedreiro' ||
-  value === 'Encanador' ||
-  value === 'Ajudante' ||
-  value === 'Eletricista' ||
-  value === 'Gesseiro' ||
-  value === 'Pintor';
+  const categoria = categorias[habilidade.trim().toLowerCase()];
 
-const isJob = (value: unknown): value is Job => {
-  if (!value || typeof value !== 'object') {
-    return false;
+  if (!categoria) {
+    throw new Error(
+      `Categoria de vaga não reconhecida: ${habilidade}`,
+    );
   }
 
-  const job = value as Record<string, unknown>;
-  return (
-    typeof job.id === 'string' &&
-    typeof job.title === 'string' &&
-    isJobCategory(job.category) &&
-    typeof job.contractor === 'string' &&
-    typeof job.location === 'string' &&
-    typeof job.distance === 'string' &&
-    typeof job.schedule === 'string' &&
-    typeof job.description === 'string' &&
-    Array.isArray(job.benefits) &&
-    job.benefits.every((benefit) => typeof benefit === 'string') &&
-    (job.requirements === undefined ||
-      (Array.isArray(job.requirements) &&
-        job.requirements.every((requirement) => typeof requirement === 'string'))) &&
-    (job.tools === undefined ||
-      (Array.isArray(job.tools) && job.tools.every((tool) => typeof tool === 'string'))) &&
-    typeof job.postedAt === 'string' &&
-    typeof job.imageUrl === 'string'
+  return categoria;
+}
+
+function converterStatus(status: string): StatusVaga {
+  const statusValidos: StatusVaga[] = [
+    'ABERTA',
+    'ENCERRADA',
+    'CANCELADA',
+  ];
+
+  if (!statusValidos.includes(status as StatusVaga)) {
+    throw new Error(`Status de vaga não reconhecido: ${status}`);
+  }
+
+  return status as StatusVaga;
+}
+
+function converterVaga(vaga: VagaResponseDTO): Job {
+  const endereco: Endereco = {
+    cep: vaga.endereco?.cep || '',
+    logradouro: vaga.endereco?.logradouro || '',
+    numero: vaga.endereco?.numero || '',
+    complemento: vaga.endereco?.complemento || undefined,
+    bairro: vaga.endereco?.bairro || '',
+    cidade: vaga.endereco?.cidade || '',
+    uf: vaga.endereco?.uf || '',
+  };
+
+  return {
+    id: String(vaga.id),
+    title: vaga.titulo,
+    category: converterCategoria(vaga.habilidade),
+    contractor: vaga.nomeContratante,
+    endereco,
+    distance: 'Não informado',
+    schedule: 'Não informado',
+    description: vaga.descricao,
+    benefits: [],
+    postedAt: vaga.tempoPublicacao || 'Data não informada',
+    imageUrl: '',
+    status: converterStatus(vaga.status),
+  };
+}
+
+export async function getJobs(
+  userId: number | null,
+  role: UserRole,
+): Promise<Job[]> {
+  if (userId === null) {
+    throw new Error('ID do usuário não informado.');
+  }
+
+  const vagas =
+    role === 'trabalhador'
+      ? await buscarVagasPorProfissional()
+      : await buscarVagasPorContratante('ABERTA');
+
+  return vagas.map((vaga) =>
+    converterVaga(vaga as VagaResponseDTO),
   );
-};
-
-const wait = (duration: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, duration));
-
-export async function getJobs(): Promise<Job[]> {
-  const apiBaseUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
-
-  if (!apiBaseUrl) {
-    await wait(700);
-    return DEMO_JOBS;
-  }
-
-  const response = await fetch(`${apiBaseUrl.replace(/\/$/, '')}/jobs`);
-  if (!response.ok) {
-    throw new Error('Não foi possível carregar as vagas agora.');
-  }
-
-  const payload: unknown = await response.json();
-  const jobs = Array.isArray(payload)
-    ? payload
-    : payload &&
-        typeof payload === 'object' &&
-        'jobs' in payload &&
-        Array.isArray(payload.jobs)
-      ? payload.jobs
-      : null;
-
-  if (!jobs || !jobs.every(isJob)) {
-    throw new Error('A resposta do serviço de vagas está em um formato inválido.');
-  }
-
-  return jobs;
 }
