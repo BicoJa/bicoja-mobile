@@ -7,10 +7,12 @@ type JobCardProps = {
 };
 
 export function JobCard({ job, onPress }: JobCardProps) {
+  const endereco = `${job.endereco.bairro}, ${job.endereco.cidade} - ${job.endereco.uf}`;
+
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${job.title}, categoria ${job.category}, ${job.location}, ${job.distance}. Orçamento após visita.`}
+      accessibilityLabel={`${job.title}, categoria ${job.category}, ${endereco}, ${job.distance}. Orçamento após visita.`}
       onPress={() => onPress(job)}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >
@@ -19,12 +21,16 @@ export function JobCard({ job, onPress }: JobCardProps) {
         source={{ uri: job.imageUrl }}
         style={styles.image}
       />
+
       <View style={styles.content}>
         <View style={styles.categoryBadge}>
           <Text style={styles.category}>{job.category}</Text>
         </View>
+
         <Text style={styles.title}>{job.title}</Text>
-        <Text style={styles.location}>{job.location}</Text>
+
+        <Text style={styles.location}>{endereco}</Text>
+
         <View style={styles.footer}>
           <Text style={styles.pin}>●</Text>
           <Text style={styles.distance}>{job.distance}</Text>
